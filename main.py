@@ -1,131 +1,224 @@
 
 import os
-import random
+import io
+import base64
+import requests
+
+from PIL import Image, ImageOps
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
+from reportlab.lib.utils import ImageReader
 from reportlab.lib import colors
 
+ACCOUNT_ID = os.environ["CLOUDFLARE_ACCOUNT_ID"]
+API_TOKEN = os.environ["CLOUDFLARE_API_TOKEN"]
+
+MODEL = "@cf/black-forest-labs/flux-1-schnell"
+
+API_URL = (
+    "https://api.cloudflare.com/client/v4/accounts/"
+    + ACCOUNT_ID
+    + "/ai/run/"
+    + MODEL
+)
+
 OUTPUT = "output"
-os.makedirs(OUTPUT, exist_ok=True)
+IMAGES = os.path.join(OUTPUT, "images")
 
-W, H = A4
-BOOK = os.path.join(OUTPUT, "Cute_Animals_Coloring_Book.pdf")
+os.makedirs(IMAGES, exist_ok=True)
 
-animals = [
-    "Cute Cat", "Happy Bear", "Funny Rabbit",
-    "Little Lion", "Friendly Fox", "Cute Panda",
-    "Sweet Koala", "Funny Monkey", "Little Owl",
-    "Happy Dog", "Cute Pig", "Baby Tiger",
-    "Lovely Deer", "Little Elephant", "Happy Frog"
+ANIMALS = [
+    "cute sitting kitten",
+    "happy puppy with floppy ears",
+    "little rabbit holding a carrot",
+    "friendly baby lion",
+    "cute sitting panda",
+    "smiling baby elephant",
+    "happy little frog",
+    "teddy bear with a bow",
+    "cute baby fox",
+    "friendly giraffe",
+    "little penguin",
+    "baby turtle",
+    "cute squirrel",
+    "happy little monkey"
 ]
 
-def cover(c):
-    c.setFillColor(colors.HexColor("#DDF4FF"))
-    c.rect(0, 0, W, H, fill=1, stroke=0)
+def generate_image(animal, index):
 
-    c.setFillColor(colors.HexColor("#1674C0"))
-    c.setFont("Helvetica-Bold", 30)
-    c.drawCentredString(W/2, H-115, "CUTE ANIMALS")
+    prompt = f"""
+    A professional children's coloring book illustration
+    for children aged 4 to 8 years.
 
-    c.setFillColor(colors.HexColor("#E94D8A"))
-    c.setFont("Helvetica-Bold", 23)
-    c.drawCentredString(W/2, H-155, "COLORING BOOK")
+    Subject: {animal}.
 
-    c.setFillColor(colors.HexColor("#FFCC4D"))
-    c.circle(W/2, H/2+20, 125, fill=1, stroke=0)
+    One single cute friendly animal, centered,
+    full body visible, large simple shapes,
+    adorable expressive face, thick smooth black outlines,
+    clean white background, simple small decorations,
+    flowers and grass only when appropriate.
 
-    c.setStrokeColor(colors.black)
-    c.setLineWidth(4)
-    c.circle(W/2, H/2+20, 90, fill=0, stroke=1)
-    c.circle(W/2-32, H/2+45, 10, fill=0, stroke=1)
-    c.circle(W/2+32, H/2+45, 10, fill=0, stroke=1)
-    c.circle(W/2, H/2+10, 17, fill=0, stroke=1)
-    c.arc(W/2-35, H/2-35, W/2+35, H/2+30, 200, 140)
+    Pure black and white line art.
+    No colors, no gray shading, no shadows,
+    no gradients, no text, no letters, no watermark.
+    Easy to color with crayons.
+    Printable coloring book page.
+    """
 
-    c.setFillColor(colors.HexColor("#1674C0"))
-    c.setFont("Helvetica-Bold", 17)
-    c.drawCentredString(W/2, 100, "15 FUN ANIMAL PAGES")
+    response = requests.post(
+        API_URL,
+        headers={
+            "Authorization": f"Bearer {API_TOKEN}",
+            "Content-Type": "application/json"
+        },
+        json={
+            "prompt": prompt,
+            "steps": 4
+        },
+        timeout=180
+    )
 
-    c.setFillColor(colors.black)
-    c.setFont("Helvetica", 11)
-    c.drawCentredString(W/2, 75, "Printable Digital Coloring Book")
+    response.raise_for_status()
 
-def draw_animal(c, name, index):
-    cx, cy = W/2, H/2+15
-    c.setStrokeColor(colors.black)
-    c.setFillColor(colors.white)
-    c.setLineWidth(3)
+    data = response.json()
 
-    # Body
-    c.ellipse(cx-105, cy-175, cx+105, cy+5, fill=0, stroke=1)
+    if not data.get("success"):
+        raise RuntimeError(str(data.get("errors")))
 
-    # Ears
-    if index % 4 == 0:
-        c.circle(cx-75, cy+105, 43, fill=0, stroke=1)
-        c.circle(cx+75, cy+105, 43, fill=0, stroke=1)
-    elif index % 4 == 1:
-        c.ellipse(cx-115, cy+65, cx-40, cy+190, fill=0, stroke=1)
-        c.ellipse(cx+40, cy+65, cx+115, cy+190, fill=0, stroke=1)
-    elif index % 4 == 2:
-        p = c.beginPath()
-        p.moveTo(cx-85, cy+65)
-        p.lineTo(cx-110, cy+175)
-        p.lineTo(cx-25, cy+125)
-        p.close()
-        c.drawPath(p, fill=0, stroke=1)
-        p = c.beginPath()
-        p.moveTo(cx+85, cy+65)
-        p.lineTo(cx+110, cy+175)
-        p.lineTo(cx+25, cy+125)
-        p.close()
-        c.drawPath(p, fill=0, stroke=1)
-    else:
-        c.circle(cx-75, cy+100, 30, fill=0, stroke=1)
-        c.circle(cx+75, cy+100, 30, fill=0, stroke=1)
+    encoded = data["result"]["image"]
+    raw = base64.b64decode(encoded)
 
-    # Head
-    c.circle(cx, cy+55, 105, fill=0, stroke=1)
+    image = Image.open(io.BytesIO(raw)).convert("RGB")
 
-    # Eyes
-    c.circle(cx-38, cy+75, 9, fill=0, stroke=1)
-    c.circle(cx+38, cy+75, 9, fill=0, stroke=1)
+    # Convert to clean black and white
+    gray = ImageOps.grayscale(image)
+    gray = ImageOps.autocontrast(gray)
 
-    # Muzzle and nose
-    c.circle(cx, cy+25, 30, fill=0, stroke=1)
-    c.circle(cx, cy+35, 7, fill=0, stroke=1)
+    binary = gray.point(
+        lambda pixel: 0 if pixel < 190 else 255
+    )
 
-    # Smile
-    c.arc(cx-22, cy+2, cx+22, cy+35, 200, 140)
+    path = os.path.join(
+        IMAGES,
+        f"page_{index:02d}.png"
+    )
 
-    # Decorative spots
-    for x in [-65, 65]:
-        c.circle(cx+x, cy-95, 8, fill=0, stroke=1)
+    binary.save(path)
 
-    # Name
-    c.setFont("Helvetica-Bold", 20)
-    c.drawCentredString(W/2, 95, name)
+    print("Generated:", animal)
 
-    # Decorative stars
-    for x, y in [(90, 570), (490, 570), (110, 260), (470, 260)]:
-        c.circle(x, y, 12, fill=0, stroke=1)
+    return path
 
-def create_book():
-    c = canvas.Canvas(BOOK, pagesize=A4)
 
-    # Cover
-    cover(c)
-    c.showPage()
+def create_cover(pdf):
 
-    # Coloring pages
-    for i, animal in enumerate(animals):
-        c.setStrokeColor(colors.black)
-        c.setLineWidth(1)
-        c.rect(25, 25, W-50, H-50, fill=0, stroke=1)
-        draw_animal(c, animal, i)
-        c.showPage()
+    width, height = A4
 
-    c.save()
-    print("Book created:", BOOK)
+    pdf.setFillColor(colors.HexColor("#DDF3FF"))
+    pdf.rect(0, 0, width, height, fill=1, stroke=0)
+
+    pdf.setFillColor(colors.HexColor("#1674C0"))
+    pdf.setFont("Helvetica-Bold", 29)
+
+    pdf.drawCentredString(
+        width / 2,
+        height - 130,
+        "MY CUTE ANIMALS"
+    )
+
+    pdf.setFillColor(colors.HexColor("#E94D8A"))
+    pdf.setFont("Helvetica-Bold", 24)
+
+    pdf.drawCentredString(
+        width / 2,
+        height - 170,
+        "COLORING BOOK"
+    )
+
+    pdf.setFillColor(colors.HexColor("#FFCC4D"))
+    pdf.circle(width / 2, height / 2, 105, fill=1, stroke=0)
+
+    pdf.setStrokeColor(colors.black)
+    pdf.setLineWidth(5)
+
+    pdf.circle(width / 2, height / 2, 75, fill=0, stroke=1)
+
+    pdf.circle(width / 2 - 25, height / 2 + 15, 8)
+    pdf.circle(width / 2 + 25, height / 2 + 15, 8)
+
+    pdf.circle(width / 2, height / 2 - 12, 12)
+
+    pdf.setFillColor(colors.black)
+    pdf.setFont("Helvetica-Bold", 17)
+
+    pdf.drawCentredString(
+        width / 2,
+        125,
+        "14 FUN COLORING PAGES"
+    )
+
+    pdf.setFont("Helvetica", 12)
+
+    pdf.drawCentredString(
+        width / 2,
+        95,
+        "For Children Ages 4-8"
+    )
+
+    pdf.showPage()
+
+
+def create_pdf(paths):
+
+    pdf_path = os.path.join(
+        OUTPUT,
+        "Cute_Animals_Coloring_Book.pdf"
+    )
+
+    pdf = canvas.Canvas(pdf_path, pagesize=A4)
+
+    width, height = A4
+
+    create_cover(pdf)
+
+    for path in paths:
+
+        image = Image.open(path).convert("RGB")
+
+        reader = ImageReader(image)
+
+        pdf.drawImage(
+            reader,
+            30,
+            40,
+            width=width - 60,
+            height=height - 80,
+            preserveAspectRatio=True,
+            anchor="c"
+        )
+
+        pdf.showPage()
+
+    pdf.save()
+
+    print("PDF CREATED:", pdf_path)
+
+
+def main():
+
+    print("Starting AutoColor Factory AI")
+
+    paths = []
+
+    for index, animal in enumerate(ANIMALS, 1):
+
+        path = generate_image(animal, index)
+        paths.append(path)
+
+    create_pdf(paths)
+
+    print("BOOK COMPLETED SUCCESSFULLY")
+
 
 if __name__ == "__main__":
-    create_book()
+    main()
