@@ -10,10 +10,18 @@ from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
 from reportlab.lib import colors
 
-ACCOUNT_ID = os.environ["CLOUDFLARE_ACCOUNT_ID"]
-API_TOKEN = os.environ["CLOUDFLARE_API_TOKEN"]
+
+# Cloudflare settings
+ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
+API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN")
 
 MODEL = "@cf/black-forest-labs/flux-1-schnell"
+
+if not ACCOUNT_ID or not API_TOKEN:
+    raise RuntimeError(
+        "Missing Cloudflare account ID or API token. "
+        "Check GitHub Secrets."
+    )
 
 API_URL = (
     "https://api.cloudflare.com/client/v4/accounts/"
@@ -27,6 +35,8 @@ IMAGES = os.path.join(OUTPUT, "images")
 
 os.makedirs(IMAGES, exist_ok=True)
 
+
+# Exactly 14 coloring pages
 ANIMALS = [
     "cute sitting kitten",
     "happy puppy with floppy ears",
@@ -44,70 +54,92 @@ ANIMALS = [
     "happy little monkey"
 ]
 
+
 def generate_image(animal, index):
 
-    prompt = f"""
-    A professional children's coloring book illustration
-    for children aged 4 to 8 years.
-
-    Subject: {animal}.
-
-    One single cute friendly animal, centered,
-    full body visible, large simple shapes,
-    adorable expressive face, thick smooth black outlines,
-    clean white background, simple small decorations,
-    flowers and grass only when appropriate.
-
-    Pure black and white line art.
-    No colors, no gray shading, no shadows,
-    no gradients, no text, no letters, no watermark.
-    Easy to color with crayons.
-    Printable coloring book page.
-    """
-
-    response = requests.post(
-        API_URL,
-        headers={
-            "Authorization": f"Bearer {API_TOKEN}",
-            "Content-Type": "application/json"
-        },
-        json={
-            "prompt": prompt,
-            "steps": 4
-        },
-        timeout=180
+    prompt = (
+        "A professional children's coloring book illustration "
+        "for children aged 4 to 8. "
+        f"Subject: {animal}. "
+        "One single cute friendly animal, centered, "
+        "full body visible, large simple shapes, "
+        "adorable expressive face, thick smooth black outlines, "
+        "clean pure white background, "
+        "simple small decorations. "
+        "Pure black and white line art. "
+        "No colors, no gray shading, no shadows, "
+        "no gradients, no text, no letters, no watermark. "
+        "Easy to color with crayons. Printable coloring page."
     )
 
-    response.raise_for_status()
+    print(f"Generating image {index}/14: {animal}")
 
-    data = response.json()
+    try:
+        response = requests.post(
+            API_URL,
+            headers={
+                "Authorization": f"Bearer {API_TOKEN}",
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+            },
+            json={
+                "prompt": prompt,
+                "steps": 4
+            },
+            timeout=180
+        )
 
-    if not data.get("success"):
-        raise RuntimeError(str(data.get("errors")))
+        # Show the real Cloudflare error
+        if not response.ok:
+            print("\n========== CLOUDFLARE ERROR ==========")
+            print("HTTP STATUS:", response.status_code)
+            print("RESPONSE:", response.text[:5000])
+            print("======================================\n")
 
-    encoded = data["result"]["image"]
-    raw = base64.b64decode(encoded)
+            raise RuntimeError(
+                f"Cloudflare rejected image {index}. "
+                f"HTTP {response.status_code}"
+            )
 
-    image = Image.open(io.BytesIO(raw)).convert("RGB")
+        data = response.json()
 
-    # Convert to clean black and white
-    gray = ImageOps.grayscale(image)
-    gray = ImageOps.autocontrast(gray)
+        if not data.get("success", False):
+            print("Cloudflare API errors:", data.get("errors"))
+            raise RuntimeError("Cloudflare API returned success=false")
 
-    binary = gray.point(
-        lambda pixel: 0 if pixel < 190 else 255
-    )
+        result = data.get("result", {})
+        encoded = result.get("image")
 
-    path = os.path.join(
-        IMAGES,
-        f"page_{index:02d}.png"
-    )
+        if not encoded:
+            print("Unexpected API response:", str(data)[:2000])
+            raise RuntimeError("No image found in Cloudflare response")
 
-    binary.save(path)
+        raw = base64.b64decode(encoded, validate=True)
 
-    print("Generated:", animal)
+        image = Image.open(io.BytesIO(raw)).convert("RGB")
 
-    return path
+        # Convert to black and white line art
+        gray = ImageOps.grayscale(image)
+        gray = ImageOps.autocontrast(gray)
+
+        binary = gray.point(
+            lambda pixel: 0 if pixel < 190 else 255
+        )
+
+        path = os.path.join(
+            IMAGES,
+            f"page_{index:02d}.png"
+        )
+
+        binary.save(path)
+
+        print("Generated successfully:", animal)
+
+        return path
+
+    except requests.exceptions.RequestException as error:
+        print("NETWORK ERROR:", str(error))
+        raise
 
 
 def create_cover(pdf):
@@ -142,10 +174,8 @@ def create_cover(pdf):
     pdf.setLineWidth(5)
 
     pdf.circle(width / 2, height / 2, 75, fill=0, stroke=1)
-
     pdf.circle(width / 2 - 25, height / 2 + 15, 8)
     pdf.circle(width / 2 + 25, height / 2 + 15, 8)
-
     pdf.circle(width / 2, height / 2 - 12, 12)
 
     pdf.setFillColor(colors.black)
@@ -179,12 +209,13 @@ def create_pdf(paths):
 
     width, height = A4
 
+    # Page 1: Cover
     create_cover(pdf)
 
+    # Pages 2-15: Coloring pages
     for path in paths:
 
         image = Image.open(path).convert("RGB")
-
         reader = ImageReader(image)
 
         pdf.drawImage(
@@ -218,6 +249,7 @@ def main():
     create_pdf(paths)
 
     print("BOOK COMPLETED SUCCESSFULLY")
+    print("Total pages: 15")
 
 
 if __name__ == "__main__":
