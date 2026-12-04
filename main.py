@@ -4,20 +4,16 @@ import io
 import base64
 import requests
 
-from PIL import Image, ImageOps
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 from reportlab.pdfgen import canvas
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
-from reportlab.lib import colors
 
 
 ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
 API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN")
 
 MODEL = "@cf/black-forest-labs/flux-1-schnell"
-
-if not ACCOUNT_ID or not API_TOKEN:
-    raise RuntimeError("Missing Cloudflare credentials in GitHub Secrets")
 
 API_URL = (
     f"https://api.cloudflare.com/client/v4/accounts/"
@@ -29,71 +25,58 @@ IMAGES = os.path.join(OUTPUT, "images")
 
 os.makedirs(IMAGES, exist_ok=True)
 
+# 14 different animals and their natural environments
 ANIMALS = [
-    "cute kitten sitting",
-    "happy puppy",
-    "little rabbit",
-    "friendly baby lion",
-    "cute panda",
-    "smiling elephant",
-    "happy frog",
-    "cute teddy bear",
-    "baby fox",
-    "friendly giraffe",
-    "little penguin",
-    "cute turtle",
-    "little squirrel",
-    "happy monkey"
+    ("LION", "a friendly lion standing in a simple African savanna with a few acacia trees, grass and a sun"),
+    ("FOX", "a friendly fox standing in a woodland with a few trees, flowers and mushrooms"),
+    ("ELEPHANT", "a friendly elephant beside a river with a few tropical trees and large leaves"),
+    ("GIRAFFE", "a friendly giraffe in a savanna with a few acacia trees and grass"),
+    ("RABBIT", "a friendly rabbit in a garden with carrots, flowers and a small tree"),
+    ("PANDA", "a friendly panda in a bamboo forest with a few bamboo plants"),
+    ("BEAR", "a friendly bear in a forest clearing with pine trees and a few rocks"),
+    ("TIGER", "a friendly tiger in a tropical forest with large leaves and a few plants"),
+    ("TURTLE", "a friendly sea turtle swimming underwater near a few fish and simple coral"),
+    ("DOLPHIN", "a friendly dolphin jumping above ocean waves with a few fish"),
+    ("PENGUIN", "a friendly penguin standing on ice near the ocean with simple snowy mountains"),
+    ("OWL", "a friendly owl sitting on a tree branch with a moon and a few leaves"),
+    ("HORSE", "a friendly horse standing in a meadow with flowers and a few trees"),
+    ("DEER", "a friendly deer standing in a forest clearing with trees and grass"),
+]
+
+PAGE_W = 1654
+PAGE_H = 2339
+
+FONT_PATHS = [
+    "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+    "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
 ]
 
 
-def make_prompt(animal, simple=False):
-    if simple:
-        return (
-            "A simple friendly cartoon animal, "
-            "black and white line drawing, "
-            "thick black outlines, white background, "
-            "children coloring page."
-        )
-
-    return (
-        f"A cute friendly cartoon illustration of {animal}. "
-        "Full body visible, centered composition, "
-        "large simple shapes, adorable expression, "
-        "thick smooth black outlines, "
-        "pure white background, "
-        "black and white coloring book line art, "
-        "no gray shading, no shadows, no text."
-    )
+def get_font(size):
+    for path in FONT_PATHS:
+        if os.path.exists(path):
+            return ImageFont.truetype(path, size)
+    return ImageFont.load_default()
 
 
-def generate_image(animal, index):
-
-    image_path = os.path.join(
-        IMAGES, f"page_{index:02d}.png"
-    )
-
-    # Reuse images already generated successfully
-    if os.path.exists(image_path):
-        try:
-            with Image.open(image_path) as existing:
-                existing.verify()
-            print("Reusing image:", image_path)
-            return image_path
-        except Exception:
-            os.remove(image_path)
+def cloudflare_image(prompt, filename):
+    if not ACCOUNT_ID or not API_TOKEN:
+        raise RuntimeError("Cloudflare secrets are missing")
 
     prompts = [
-        make_prompt(animal),
-        make_prompt(animal, simple=True)
+        prompt,
+        (
+            "Simple clean black and white line drawing of a friendly "
+            "animal in a simple natural setting, for a children's "
+            "coloring book, bold smooth outlines, large open spaces, "
+            "white background, no text."
+        )
     ]
 
-    for attempt, prompt in enumerate(prompts, 1):
+    last_error = None
 
-        print(
-            f"Generating {index}/14: {animal} "
-            f"(attempt {attempt})"
-        )
+    for attempt, current_prompt in enumerate(prompts, 1):
+        print(f"Image attempt {attempt}: {filename}")
 
         try:
             response = requests.post(
@@ -103,7 +86,7 @@ def generate_image(animal, index):
                     "Content-Type": "application/json"
                 },
                 json={
-                    "prompt": prompt,
+                    "prompt": current_prompt,
                     "steps": 4
                 },
                 timeout=180
@@ -112,23 +95,24 @@ def generate_image(animal, index):
             if not response.ok:
                 print("Cloudflare status:", response.status_code)
                 print("Cloudflare response:", response.text[:3000])
+                last_error = response.text
 
-                # Retry only if the request was rejected
-                if response.status_code == 400 and attempt == 1:
+                if attempt == 1:
                     continue
 
                 response.raise_for_status()
 
             data = response.json()
 
-            if not data.get("success"):
-                print("API errors:", data.get("errors"))
+            if not data.get("success", False):
+                last_error = str(data.get("errors"))
+                print("Cloudflare errors:", last_error)
                 continue
 
             encoded = data.get("result", {}).get("image")
 
             if not encoded:
-                print("No image returned by API")
+                last_error = "No image in API response"
                 continue
 
             raw = base64.b64decode(encoded, validate=True)
@@ -136,110 +120,199 @@ def generate_image(animal, index):
             with Image.open(io.BytesIO(raw)) as source:
                 image = source.convert("RGB")
 
-            gray = ImageOps.grayscale(image)
-            gray = ImageOps.autocontrast(gray)
-
-            # Clean black and white output
-            binary = gray.point(
-                lambda pixel: 0 if pixel < 190 else 255
-            )
-
-            binary.save(image_path, format="PNG")
-
-            print("Generated successfully:", animal)
-
-            return image_path
+            image.save(filename, "PNG")
+            return filename
 
         except requests.exceptions.RequestException as error:
-            print("Network/API error:", str(error))
+            last_error = str(error)
+            print("Request error:", last_error)
 
             if attempt == 2:
                 raise
 
     raise RuntimeError(
-        f"Failed to generate image {index}: {animal}"
+        f"Image generation failed for {filename}: {last_error}"
     )
 
 
-def create_cover(pdf):
+def make_coloring_page(animal_name, description, index):
+    raw_path = os.path.join(IMAGES, f"raw_{index:02d}.png")
+    page_path = os.path.join(IMAGES, f"page_{index:02d}.png")
 
-    width, height = A4
-
-    pdf.setFillColor(colors.HexColor("#DDF3FF"))
-    pdf.rect(0, 0, width, height, fill=1, stroke=0)
-
-    pdf.setFillColor(colors.HexColor("#1674C0"))
-    pdf.setFont("Helvetica-Bold", 28)
-
-    pdf.drawCentredString(
-        width / 2, height - 130, "MY CUTE ANIMALS"
+    prompt = (
+        "Portrait vertical printable children's coloring book page. "
+        f"Main subject: {description}. "
+        "Beautiful friendly animal with natural recognizable anatomy, "
+        "large and centered, full body visible. "
+        "Surrounding environment is clearly visible but simple: "
+        "only a few large trees, plants, rocks, flowers or landscape "
+        "elements that belong to this animal's habitat. "
+        "Cute expressive face, attractive storybook illustration, "
+        "bold clean smooth black outlines, consistent line thickness, "
+        "large enclosed areas that are easy for children ages 4 to 8 "
+        "to color. Pure white background, black ink line art only. "
+        "No gray, no shading, no filled black areas, no color, "
+        "no words, no letters, no border, no watermark. "
+        "Leave clear empty white space across the top for a title."
     )
 
-    pdf.setFillColor(colors.HexColor("#E94D8A"))
-    pdf.setFont("Helvetica-Bold", 23)
+    cloudflare_image(prompt, raw_path)
 
-    pdf.drawCentredString(
-        width / 2, height - 170, "COLORING BOOK"
+    with Image.open(raw_path) as source:
+        drawing = source.convert("RGB")
+
+    # Make a portrait A4-style page
+    page = Image.new("RGB", (PAGE_W, PAGE_H), "white")
+
+    # Reserve top space for the animal's name
+    area = (80, 330, PAGE_W - 80, PAGE_H - 55)
+    max_width = area[2] - area[0]
+    max_height = area[3] - area[1]
+
+    fitted = ImageOps.contain(
+        drawing,
+        (max_width, max_height),
+        method=Image.Resampling.LANCZOS
     )
 
-    pdf.setFillColor(colors.HexColor("#FFCC4D"))
-    pdf.circle(width / 2, height / 2, 100, fill=1, stroke=0)
+    x = (PAGE_W - fitted.width) // 2
+    y = area[1] + (max_height - fitted.height) // 2
 
-    pdf.setStrokeColor(colors.black)
-    pdf.setLineWidth(5)
+    page.paste(fitted, (x, y))
 
-    pdf.circle(width / 2, height / 2, 65, fill=0, stroke=1)
-    pdf.circle(width / 2 - 22, height / 2 + 12, 7)
-    pdf.circle(width / 2 + 22, height / 2 + 12, 7)
-    pdf.circle(width / 2, height / 2 - 12, 10)
+    # Add a large hollow outline animal name
+    draw = ImageDraw.Draw(page)
 
-    pdf.setFillColor(colors.black)
-    pdf.setFont("Helvetica-Bold", 17)
+    font_size = 190
+    font = get_font(font_size)
 
-    pdf.drawCentredString(
-        width / 2, 120, "14 FUN COLORING PAGES"
-    )
-
-    pdf.setFont("Helvetica", 12)
-
-    pdf.drawCentredString(
-        width / 2, 90, "For Children Ages 4-8"
-    )
-
-    pdf.showPage()
-
-
-def create_pdf(paths):
-
-    if len(paths) != 14:
-        raise RuntimeError(
-            f"Expected 14 images, received {len(paths)}"
+    while font_size > 65:
+        font = get_font(font_size)
+        box = draw.textbbox(
+            (0, 0),
+            animal_name,
+            font=font,
+            stroke_width=5
         )
+        if box[2] - box[0] <= PAGE_W - 150:
+            break
+        font_size -= 8
+
+    box = draw.textbbox(
+        (0, 0),
+        animal_name,
+        font=font,
+        stroke_width=5
+    )
+
+    text_width = box[2] - box[0]
+    text_height = box[3] - box[1]
+
+    text_x = (PAGE_W - text_width) // 2 - box[0]
+    text_y = 65 - box[1] + (180 - text_height) // 2
+
+    draw.text(
+        (text_x, text_y),
+        animal_name,
+        font=font,
+        fill="white",
+        stroke_width=7,
+        stroke_fill="black"
+    )
+
+    page.save(page_path, "PNG")
+    print("Coloring page ready:", animal_name)
+
+    return page_path
+
+
+def make_cover():
+    raw_path = os.path.join(IMAGES, "raw_cover.png")
+    cover_path = os.path.join(OUTPUT, "cover.png")
+
+    prompt = (
+        "Portrait vertical colorful professional children's animal "
+        "coloring book cover illustration. A beautiful friendly "
+        "group of animals including a lion, elephant, fox, giraffe, "
+        "panda and rabbit together in a cheerful natural garden. "
+        "Bright cheerful colors, trees, flowers, leaves and a few "
+        "coloring pencils around the edges. Attractive polished "
+        "children's picture book cover design. Leave a clear open "
+        "space at the top for the title. No words, no letters, "
+        "no typography, no watermark."
+    )
+
+    cloudflare_image(prompt, raw_path)
+
+    with Image.open(raw_path) as source:
+        art = source.convert("RGB")
+
+    cover = Image.new("RGB", (PAGE_W, PAGE_H), "#EAF7FF")
+
+    fitted = ImageOps.contain(
+        art,
+        (PAGE_W, PAGE_H),
+        method=Image.Resampling.LANCZOS
+    )
+
+    x = (PAGE_W - fitted.width) // 2
+    y = (PAGE_H - fitted.height) // 2
+    cover.paste(fitted, (x, y))
+
+    draw = ImageDraw.Draw(cover)
+
+    title_font = get_font(125)
+    subtitle_font = get_font(95)
+
+    draw.text(
+        (PAGE_W // 2, 85),
+        "MY AMAZING ANIMALS",
+        font=title_font,
+        fill="#1769AA",
+        stroke_width=2,
+        stroke_fill="white",
+        anchor="mt"
+    )
+
+    draw.text(
+        (PAGE_W // 2, 225),
+        "COLORING BOOK",
+        font=subtitle_font,
+        fill="#E94D8A",
+        stroke_width=2,
+        stroke_fill="white",
+        anchor="mt"
+    )
+
+    cover.save(cover_path, "PNG")
+    print("Colorful cover ready")
+
+    return cover_path
+
+
+def create_pdf(cover_path, page_paths):
+    if len(page_paths) != 14:
+        raise RuntimeError("The book must contain exactly 14 coloring pages")
 
     pdf_path = os.path.join(
-        OUTPUT, "Cute_Animals_Coloring_Book.pdf"
+        OUTPUT,
+        "Amazing_Animals_Coloring_Book.pdf"
     )
 
     pdf = canvas.Canvas(pdf_path, pagesize=A4)
     width, height = A4
 
-    create_cover(pdf)
+    all_pages = [cover_path] + page_paths
 
-    for path in paths:
-
-        with Image.open(path) as source:
-            image = source.convert("RGB")
-
+    for path in all_pages:
         pdf.drawImage(
-            ImageReader(image),
-            30,
-            40,
-            width=width - 60,
-            height=height - 80,
-            preserveAspectRatio=True,
-            anchor="c"
+            ImageReader(path),
+            0,
+            0,
+            width=width,
+            height=height,
+            preserveAspectRatio=False
         )
-
         pdf.showPage()
 
     pdf.save()
@@ -249,16 +322,17 @@ def create_pdf(paths):
 
 
 def main():
-
     print("Starting AutoColor Factory AI")
 
-    paths = []
+    cover_path = make_cover()
 
-    for index, animal in enumerate(ANIMALS, 1):
-        path = generate_image(animal, index)
-        paths.append(path)
+    page_paths = []
 
-    create_pdf(paths)
+    for index, (name, description) in enumerate(ANIMALS, 1):
+        path = make_coloring_page(name, description, index)
+        page_paths.append(path)
+
+    create_pdf(cover_path, page_paths)
 
     print("BOOK COMPLETED SUCCESSFULLY")
 
