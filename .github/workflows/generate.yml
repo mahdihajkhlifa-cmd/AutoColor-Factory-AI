@@ -1,0 +1,38 @@
+
+name: AutoColor Book Generator
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "main.py"
+      - "requirements.txt"
+      - ".github/workflows/generate.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  generate-book:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Get project
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install libraries
+        run: pip install -r requirements.txt
+
+      - name: Create coloring book
+        run: python main.py
+
+      - name: Save PDF
+        uses: actions/upload-artifact@v4
+        with:
+          name: Coloring-Book
+          path: output/*.pdf
