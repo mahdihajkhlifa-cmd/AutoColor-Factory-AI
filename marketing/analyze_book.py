@@ -72,15 +72,15 @@ def main():
         f"includes {analysis['coloring_pages']} coloring pages featuring "
         f"{subject_list}. Designed for ages {analysis['target_age']}. "
         "Choose your favorite colors and enjoy a creative activity. "
-        "Find the book in our shop.\\n\\n"
+        "Find the book in our shop.\n\n"
         "#ColoringBook #KidsActivities #AnimalLovers #CreativeKids #ColoringPages"
     )
     with open(os.path.join(ADS_DIR, "captions.txt"), "w", encoding="utf-8") as file:
-        file.write("BOOK: " + analysis["title"] + "\\n")
-        file.write("SUBJECTS: " + subject_list + "\\n\\n")
-        file.write("FACEBOOK / INSTAGRAM / YOUTUBE SHORTS CAPTION\\n")
-        file.write(caption + "\\n")
-        file.write("\\nAdd the real product URL before publishing.\\n")
+        file.write("BOOK: " + analysis["title"] + "\n")
+        file.write("SUBJECTS: " + subject_list + "\n\n")
+        file.write("FACEBOOK / INSTAGRAM / YOUTUBE SHORTS CAPTION\n")
+        file.write(caption + "\n")
+        file.write("\nAdd the real product URL before publishing.\n")
 
     print("BOOK ANALYZED:", analysis["title"])
     print("SUBJECTS FOUND FROM GENERATION DATA:", subject_list)
