@@ -68,10 +68,10 @@ def make_video(slides, destination):
         with open(listing, "w", encoding="utf-8") as f:
             for frame_path in frame_paths:
                 escaped = frame_path.replace("'", "'\\''")
-                f.write(f"file '{escaped}'\\n")
-                f.write(f"duration {SECONDS_PER_SLIDE}\\n")
+                f.write(f"file '{escaped}'\n")
+                f.write(f"duration {SECONDS_PER_SLIDE}\n")
             escaped = frame_paths[-1].replace("'", "'\\''")
-            f.write(f"file '{escaped}'\\n")
+            f.write(f"file '{escaped}'\n")
 
         subprocess.run([
             ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", listing,
