@@ -63,13 +63,15 @@ def cloudflare_image(prompt, filename):
     if not ACCOUNT_ID or not API_TOKEN:
         raise RuntimeError("Cloudflare secrets are missing")
 
+    # Retry with the SAME animal and habitat instructions. Never fall back
+    # to a generic prompt that could generate the wrong subject.
     prompts = [
         prompt,
-        (
-            "Simple clean black and white line drawing of a friendly "
-            "animal in a simple natural setting, for a children's "
-            "coloring book, bold smooth outlines, large open spaces, "
-            "white background, no text."
+        prompt + (
+            " STRICT REQUIREMENTS: exactly the named animal described above; "
+            "one animal only; black ink outlines on pure white paper; "
+            "absolutely no color, gray, shading, filled areas, extra objects "
+            "floating in the air, circles, balloons, or text."
         )
     ]
 
@@ -135,6 +137,29 @@ def cloudflare_image(prompt, filename):
     )
 
 
+def normalize_coloring_line_art(image):
+    """
+    Convert generated artwork into clean black-and-white coloring art.
+    Saturated colored pixels are removed to white; neutral dark outlines
+    are retained as black. This also removes beige/gray fills.
+    """
+    hsv = image.convert("HSV")
+    pixels = list(hsv.getdata())
+    cleaned = []
+
+    for hue, saturation, value in pixels:
+        if saturation > 35:
+            cleaned.append((255, 255, 255))
+        elif value < 180:
+            cleaned.append((0, 0, 0))
+        else:
+            cleaned.append((255, 255, 255))
+
+    result = Image.new("RGB", hsv.size, "white")
+    result.putdata(cleaned)
+    return result
+
+
 def make_coloring_page(animal_name, description, index):
     raw_path = os.path.join(IMAGES, f"raw_{index:02d}.png")
     page_path = os.path.join(IMAGES, f"page_{index:02d}.png")
@@ -159,7 +184,7 @@ def make_coloring_page(animal_name, description, index):
     cloudflare_image(prompt, raw_path)
 
     with Image.open(raw_path) as source:
-        drawing = source.convert("RGB")
+        drawing = normalize_coloring_line_art(source.convert("RGB"))
 
     # Make a portrait A4-style page
     page = Image.new("RGB", (PAGE_W, PAGE_H), "white")
