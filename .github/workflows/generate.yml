@@ -2,10 +2,12 @@ name: AutoColor Book Generator
 
 on:
   workflow_dispatch:
-
-permissions:
-  contents: read
-
+    inputs:
+      regenerate_all:
+        description: "Regenerate every image instead of reusing saved pages"
+        required: false
+        default: false
+        type: boolean
 jobs:
   generate:
     runs-on: ubuntu-latest
@@ -19,6 +21,16 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Restore saved book images
+        uses: actions/cache@v4
+        with:
+          path: |
+            output/cover.png
+            output/images/page_*.png
+          key: autocolor-assets-${{ github.run_id }}
+          restore-keys: |
+            autocolor-assets-
+
       - name: Install FFmpeg
         run: |
           sudo apt-get update
@@ -27,11 +39,15 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
+      - name: Check Python syntax
+        run: python -m py_compile main.py marketing/make_video.py
+
       - name: Generate coloring book
         run: python main.py
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          FORCE_REGENERATE: ${{ inputs.regenerate_all }}
 
       - name: Create advertisement videos
         run: python marketing/make_video.py
@@ -42,6 +58,8 @@ jobs:
           name: AutoColor-Book-and-Ads
           path: |
             output/Amazing_Animals_Coloring_Book.pdf
+            output/cover.png
+            output/images/page_*.png
             output/advertisements/*.mp4
           if-no-files-found: error
           retention-days: 7
