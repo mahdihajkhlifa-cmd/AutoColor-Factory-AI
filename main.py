@@ -99,7 +99,15 @@ def cloudflare_image(prompt, filename):
                 print("Cloudflare response:", response.text[:3000])
                 last_error = response.text
 
-                if attempt == 1:
+                # A 429 means the account is rate-limited: stop immediately.
+                if response.status_code == 429:
+                    raise RuntimeError(
+                        "Cloudflare returned HTTP 429 (rate limit). "
+                        "Stopping now; wait before starting another run."
+                    )
+
+                # Retry only temporary server errors, not other client errors.
+                if response.status_code >= 500 and attempt == 1:
                     continue
 
                 response.raise_for_status()
@@ -163,6 +171,17 @@ def normalize_coloring_line_art(image):
 def make_coloring_page(animal_name, description, index):
     raw_path = os.path.join(IMAGES, f"raw_{index:02d}.png")
     page_path = os.path.join(IMAGES, f"page_{index:02d}.png")
+
+    # Reuse completed pages on normal runs. Set FORCE_REGENERATE=true
+    # to deliberately rebuild every page.
+    if os.path.isfile(page_path) and os.environ.get("FORCE_REGENERATE", "").lower() != "true":
+        try:
+            with Image.open(page_path) as existing:
+                existing.verify()
+            print("Reusing existing coloring page:", animal_name)
+            return page_path
+        except Exception:
+            print("Existing page is invalid; regenerating:", animal_name)
 
     prompt = (
         "Portrait vertical printable children's coloring book page. "
@@ -254,6 +273,15 @@ def make_coloring_page(animal_name, description, index):
 def make_cover():
     raw_path = os.path.join(IMAGES, "raw_cover.png")
     cover_path = os.path.join(OUTPUT, "cover.png")
+
+    if os.path.isfile(cover_path) and os.environ.get("FORCE_REGENERATE", "").lower() != "true":
+        try:
+            with Image.open(cover_path) as existing:
+                existing.verify()
+            print("Reusing existing cover")
+            return cover_path
+        except Exception:
+            print("Existing cover is invalid; regenerating")
 
     prompt = (
         "Portrait vertical colorful professional children's animal "
