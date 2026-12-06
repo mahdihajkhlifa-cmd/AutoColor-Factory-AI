@@ -1,4 +1,5 @@
 import glob
+import json
 import os
 import subprocess
 import tempfile
@@ -8,6 +9,7 @@ ROOT = os.getcwd()
 OUTPUT = os.path.join(ROOT, "output")
 PAGES = os.path.join(OUTPUT, "images")
 ADS = os.path.join(OUTPUT, "advertisements")
+ANALYSIS_PATH = os.path.join(OUTPUT, "book_analysis.json")
 W, H = 1080, 1920
 SECONDS_PER_SLIDE = 3
 
@@ -44,7 +46,7 @@ def make_frame(source_path, target_path, headline, footer):
     draw = ImageDraw.Draw(overlay)
 
     draw.rounded_rectangle((42, 65, W - 42, 285), radius=38, fill=(255, 255, 255, 232))
-    centered_text(draw, headline, 130, W - 120, 66, (23, 73, 112, 255))
+    centered_text(draw, headline.upper(), 130, W - 120, 66, (23, 73, 112, 255))
 
     draw.rounded_rectangle((42, H - 275, W - 42, H - 65), radius=38, fill=(255, 255, 255, 235))
     centered_text(draw, footer, H - 205, W - 120, 54, (24, 91, 65, 255))
@@ -66,10 +68,10 @@ def make_video(slides, destination):
         with open(listing, "w", encoding="utf-8") as f:
             for frame_path in frame_paths:
                 escaped = frame_path.replace("'", "'\\''")
-                f.write(f"file '{escaped}'\n")
-                f.write(f"duration {SECONDS_PER_SLIDE}\n")
+                f.write(f"file '{escaped}'\\n")
+                f.write(f"duration {SECONDS_PER_SLIDE}\\n")
             escaped = frame_paths[-1].replace("'", "'\\''")
-            f.write(f"file '{escaped}'\n")
+            f.write(f"file '{escaped}'\\n")
 
         subprocess.run([
             ffmpeg, "-y", "-f", "concat", "-safe", "0", "-i", listing,
@@ -79,38 +81,56 @@ def make_video(slides, destination):
         ], check=True)
 
 def main():
-    cover = os.path.join(OUTPUT, "cover.png")
-    pages = sorted(glob.glob(os.path.join(PAGES, "page_*.png")))
+    if not os.path.isfile(ANALYSIS_PATH):
+        raise FileNotFoundError("Missing output/book_analysis.json. Run marketing/analyze_book.py first.")
 
+    with open(ANALYSIS_PATH, "r", encoding="utf-8") as file:
+        book = json.load(file)
+
+    cover = os.path.join(OUTPUT, book["cover"])
+    animals = book["animals"]
     if not os.path.isfile(cover):
-        raise FileNotFoundError("Missing output/cover.png. Generate the book first.")
-    if len(pages) < 4:
-        raise RuntimeError(f"Need at least 4 coloring pages; found {len(pages)}.")
+        raise FileNotFoundError(f"Missing book cover: {cover}")
+    if len(animals) < 4:
+        raise RuntimeError("At least four analyzed coloring pages are required for the three ads.")
+
+    pages = []
+    for animal in animals:
+        path = os.path.join(OUTPUT, animal["image"])
+        if not os.path.isfile(path):
+            raise FileNotFoundError(f"Missing page image for {animal['name']}: {path}")
+        pages.append((animal, path))
 
     os.makedirs(ADS, exist_ok=True)
-    p1, p2, p3, p4 = pages[:4]
+    title = book["title"]
+    first = pages[:4]
+    names = [item[0]["name"].title() for item in first]
+    campaign_one = [
+        (cover, title, "A fun coloring adventure"),
+        (first[0][1], f"Meet the {names[0]}", "A page from inside the book"),
+        (first[1][1], f"Discover the {names[1]}", "Big spaces to color"),
+        (first[2][1], f"Explore the {names[2]}", "Creative fun for kids"),
+        (cover, "Ready to color?", "Find the book in our shop"),
+    ]
+    campaign_two = [
+        (first[0][1], f"Inside: {names[0]}", "Take a look at this page"),
+        (first[1][1], f"Inside: {names[1]}", "Bold, clear coloring outlines"),
+        (first[2][1], f"Inside: {names[2]}", "Animals in simple habitats"),
+        (first[3][1], f"Inside: {names[3]}", "Choose your favorite colors"),
+        (cover, title, "Find the book in our shop"),
+    ]
+    campaign_three = [
+        (cover, "A creative activity", f"For ages {book['target_age']}"),
+        (first[1][1], f"Color the {names[1]}", "Pick your favorite colors"),
+        (first[3][1], f"Color the {names[3]}", "One page at a time"),
+        (first[0][1], "Make it your own", "A screen-free activity"),
+        (cover, "Start your adventure", "Find the book in our shop"),
+    ]
+
     campaigns = [
-        ("ad_01_book_preview.mp4", [
-            (cover, "MY AMAZING ANIMALS", "A fun coloring adventure"),
-            (p1, "MEET THE ANIMALS", "Big pictures to color"),
-            (p2, "EXPLORE THE PAGES", "Creative fun for kids"),
-            (p3, "COLOR YOUR FAVORITES", "A new page to discover"),
-            (cover, "READY TO COLOR?", "Find the book in our shop"),
-        ]),
-        ("ad_02_inside_the_book.mp4", [
-            (p1, "TAKE A LOOK INSIDE", "Friendly animal coloring pages"),
-            (p2, "BOLD, CLEAR OUTLINES", "Made for coloring fun"),
-            (p3, "ANIMALS IN THEIR HABITATS", "Explore one page at a time"),
-            (p4, "MAKE IT YOUR OWN", "Choose your favorite colors"),
-            (cover, "MY AMAZING ANIMALS", "Find the book in our shop"),
-        ]),
-        ("ad_03_creative_activity.mp4", [
-            (cover, "A CREATIVE ACTIVITY", "For little animal lovers"),
-            (p2, "PICK YOUR COLORS", "Bring each animal to life"),
-            (p4, "DISCOVER AND COLOR", "A fun screen-free activity"),
-            (p1, "ONE BOOK, MANY ANIMALS", "Color at your own pace"),
-            (cover, "START YOUR ADVENTURE", "Find the book in our shop"),
-        ]),
+        ("ad_01_book_preview.mp4", campaign_one),
+        ("ad_02_inside_the_book.mp4", campaign_two),
+        ("ad_03_creative_activity.mp4", campaign_three),
     ]
 
     for filename, slides in campaigns:
@@ -118,8 +138,7 @@ def main():
         make_video(slides, path)
         print(f"Advertisement created: {path}")
 
-    print("Created 3 vertical 9:16 MP4 advertisements.")
-    print("Add the real store URL to the platform captions before publishing.")
+    print("Created 3 book-specific vertical 9:16 advertisements.")
 
 if __name__ == "__main__":
     main()
