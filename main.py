@@ -2,6 +2,7 @@
 import os
 import io
 import base64
+import json
 import requests
 
 from PIL import Image, ImageDraw, ImageFont, ImageOps
@@ -374,6 +375,37 @@ def create_pdf(cover_path, page_paths):
     print("TOTAL PAGES: 15")
 
 
+
+def write_book_metadata(page_paths):
+    """Save the book's source-of-truth content for the marketing pipeline."""
+    animals = []
+    for (name, description), path in zip(ANIMALS, page_paths):
+        animals.append({
+            "name": name,
+            "description": description,
+            "image": os.path.relpath(path, OUTPUT).replace(os.sep, "/")
+        })
+
+    metadata = {
+        "book_id": "amazing-animals",
+        "title": "My Amazing Animals",
+        "subtitle": "Coloring Book",
+        "target_age": "4-8",
+        "language": "English",
+        "cover": "cover.png",
+        "pdf": "Amazing_Animals_Coloring_Book.pdf",
+        "total_pages": 1 + len(animals),
+        "coloring_pages": len(animals),
+        "animals": animals
+    }
+
+    metadata_path = os.path.join(OUTPUT, "book_metadata.json")
+    with open(metadata_path, "w", encoding="utf-8") as file:
+        json.dump(metadata, file, ensure_ascii=False, indent=2)
+
+    print("BOOK METADATA SAVED:", metadata_path)
+    return metadata_path
+
 def main():
     print("Starting AutoColor Factory AI")
 
@@ -386,6 +418,7 @@ def main():
         page_paths.append(path)
 
     create_pdf(cover_path, page_paths)
+    write_book_metadata(page_paths)
 
     print("BOOK COMPLETED SUCCESSFULLY")
 
