@@ -40,7 +40,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Check Python syntax
-        run: python -m py_compile main.py marketing/make_video.py
+        run: python -m py_compile main.py marketing/analyze_book.py marketing/make_video.py
 
       - name: Generate coloring book
         run: python main.py
@@ -48,6 +48,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           FORCE_REGENERATE: ${{ inputs.regenerate_all }}
+
+      - name: Analyze book content
+        run: python marketing/analyze_book.py
 
       - name: Create advertisement videos
         run: python marketing/make_video.py
@@ -58,6 +61,9 @@ jobs:
           name: AutoColor-Book-and-Ads
           path: |
             output/Amazing_Animals_Coloring_Book.pdf
+            output/book_metadata.json
+            output/book_analysis.json
+            output/advertisements/captions.txt
             output/cover.png
             output/images/page_*.png
             output/advertisements/*.mp4
