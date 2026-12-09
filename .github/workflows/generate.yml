@@ -40,7 +40,7 @@ jobs:
         run: pip install -r requirements.txt
 
       - name: Check Python syntax
-        run: python -m py_compile main.py marketing/analyze_book.py marketing/make_video.py
+        run: python -m py_compile main.py marketing/analyze_book.py marketing/make_video.py scripts/send_telegram.py
 
       - name: Generate coloring book
         run: python main.py
@@ -69,3 +69,10 @@ jobs:
             output/advertisements/*.mp4
           if-no-files-found: error
           retention-days: 7
+
+      - name: Send book to Telegram
+        if: success()
+        run: python scripts/send_telegram.py
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
