@@ -190,32 +190,61 @@ def make_storybook():
     print("STORYBOOK PDF CREATED")
 
 def make_educational_book():
-    topics = [
-        ("Amazing Space", [
+    # A 30-day topic rotation: one distinct educational theme and cover per day.
+    topic_bank = [
+        "Amazing Space", "Wonderful Oceans", "Green Forests", "Dinosaur Discoveries",
+        "The Human Body", "Weather and Climate", "Amazing Insects", "Our Solar System",
+        "World of Birds", "Under the Sea", "Rocks and Minerals", "Amazing Machines",
+        "Life on a Farm", "Deserts and Dunes", "Mountains and Volcanoes",
+        "The Water Cycle", "Our Five Senses", "Habitats Around the World",
+        "Pollinators and Plants", "The Arctic and Antarctic", "Ancient Egypt",
+        "Inventors and Inventions", "The Science of Light", "Space Exploration",
+        "Healthy Food", "The Animal Kingdom", "Rivers and Lakes",
+        "Earth and Its Layers", "Simple Machines", "Our Solar Neighbourhood"
+    ]
+    topic = topic_bank[date.today().toordinal() % len(topic_bank)]
+    lesson_sets = {
+        "Amazing Space": [
             ("The Sun", "The Sun is a star. It gives Earth light and warmth."),
             ("Our Planet", "Earth is the planet where we live. It has land, oceans and air."),
-            ("The Moon", "The Moon travels around Earth. We see it because sunlight shines on it."),
-            ("The Solar System", "The planets travel around the Sun. Earth is one of eight planets."),
+            ("The Moon", "The Moon travels around Earth. Sunlight makes it visible."),
+            ("The Solar System", "Eight planets travel around the Sun. Earth is one of them."),
             ("Day and Night", "Earth spins. The side facing the Sun has day, while the other side has night."),
             ("Explore Safely", "Look at the night sky with an adult. Never look directly at the Sun.")
-        ]),
-        ("Wonderful Oceans", [
+        ],
+        "Wonderful Oceans": [
             ("Ocean Homes", "Oceans are huge bodies of salt water. Many plants and animals live there."),
             ("Coral Reefs", "Coral reefs are living habitats that shelter many sea creatures."),
-            ("Sea Turtles", "Sea turtles breathe air and return to the surface to take a breath."),
+            ("Sea Turtles", "Sea turtles breathe air and return to the surface for a breath."),
             ("Dolphins", "Dolphins are mammals. They breathe air through a blowhole."),
             ("Keep Water Clean", "Rubbish can harm ocean life. Put waste in the right bin."),
             ("Ocean Helpers", "People can protect oceans by reducing plastic and caring for beaches.")
-        ]),
-        ("Green Forests", [
+        ],
+        "Green Forests": [
             ("Tree Homes", "Trees give food and shelter to birds, insects and other animals."),
-            ("Forest Layers", "Forests have different layers, from the leafy canopy to the forest floor."),
-            ("Seeds Grow", "Many trees begin as seeds. With water, air and the right conditions, they can grow."),
-            ("Forest Animals", "Foxes, owls, deer and many other animals make their homes in forests."),
+            ("Forest Layers", "Forests have layers, from the leafy canopy to the forest floor."),
+            ("Seeds Grow", "Many trees begin as seeds. With water and light, they can grow."),
+            ("Forest Animals", "Foxes, owls, deer and many other animals make homes in forests."),
             ("Why Forests Matter", "Forests help clean the air, protect soil and support life."),
             ("Be a Forest Friend", "Stay on paths, leave wildlife undisturbed and never leave litter.")
-        ])
+        ]
+    }
+    # Other daily themes use a clear, age-friendly six-part learning structure.
+    focus_points = [
+        ("Meet the Topic", "Discover what {topic} means and where we can find it in the world."),
+        ("Important Parts", "Explore the main parts of {topic} and how they fit together."),
+        ("How It Works", "Look closely at how things in {topic} work in everyday life."),
+        ("Nature and People", "Learn how {topic} connects with plants, animals and people."),
+        ("Amazing Details", "Notice interesting details, patterns and discoveries about {topic}."),
+        ("Care and Discovery", "Keep learning about {topic} safely and think of ways to care for our world.")
     ]
+    lessons = lesson_sets.get(topic)
+    if lessons is None:
+        lessons = [
+            (heading, paragraph.format(topic=topic))
+            for heading, paragraph in focus_points
+        ]
+    slug = topic.lower().replace(" ", "_").replace("&", "and").replace(",", "")
     day_index = date.today().toordinal() % len(topics)
     topic, lessons = topics[day_index]
     slug = topic.lower().replace(" ", "_")
