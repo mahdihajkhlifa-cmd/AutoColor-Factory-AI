@@ -275,72 +275,77 @@ def make_cover():
     raw_path = os.path.join(IMAGES, "raw_cover.png")
     cover_path = os.path.join(OUTPUT, "cover.png")
 
-    if os.path.isfile(cover_path) and os.environ.get("FORCE_REGENERATE", "").lower() != "true":
-        try:
-            with Image.open(cover_path) as existing:
-                existing.verify()
-            print("Reusing existing cover")
-            return cover_path
-        except Exception:
-            print("Existing cover is invalid; regenerating")
-
     prompt = (
-        "Portrait vertical colorful professional children's animal "
-        "coloring book cover illustration. A beautiful friendly "
-        "group of animals including a lion, elephant, fox, giraffe, "
-        "panda and rabbit together in a cheerful natural garden. "
-        "Bright cheerful colors, trees, flowers, leaves and a few "
-        "coloring pencils around the edges. Attractive polished "
-        "children's picture book cover design. Leave a clear open "
-        "space at the top for the title. No words, no letters, "
-        "no typography, no watermark."
+        "Premium portrait children's coloring book COVER ART, no typography. "
+        "A joyful harmonious group of six cute recognizable animals: lion cub, "
+        "elephant, fox, giraffe, panda and rabbit, gathered together in a lush "
+        "storybook meadow. Beautiful layered composition, expressive friendly "
+        "faces, polished high-end picture-book illustration, rich vibrant "
+        "colors, warm golden sunlight, flowers, butterflies, leafy framing "
+        "details and a few subtle coloring pencils near the lower corners. "
+        "Keep the upper quarter calm and uncluttered for a large title; keep "
+        "the animals in the middle and lower two-thirds. Professional retail "
+        "book-cover art, crisp detail, balanced composition. No words, no "
+        "letters, no logos, no watermark."
     )
 
-    cloudflare_image(prompt, raw_path)
+    if not os.path.isfile(raw_path):
+        cloudflare_image(prompt, raw_path)
 
     with Image.open(raw_path) as source:
-        art = source.convert("RGB")
+        art = ImageOps.fit(
+            source.convert("RGB"),
+            (PAGE_W, PAGE_H),
+            method=Image.Resampling.LANCZOS
+        )
 
-    cover = Image.new("RGB", (PAGE_W, PAGE_H), "#EAF7FF")
-
-    fitted = ImageOps.contain(
-        art,
-        (PAGE_W, PAGE_H),
-        method=Image.Resampling.LANCZOS
+    cover = art.convert("RGBA")
+    # Soft translucent title zone keeps the artwork visible while ensuring legibility.
+    shade = Image.new("RGBA", cover.size, (0, 0, 0, 0))
+    sd = ImageDraw.Draw(shade)
+    sd.rounded_rectangle(
+        (58, 55, PAGE_W - 58, 430),
+        radius=58,
+        fill=(255, 255, 255, 226),
+        outline=(255, 255, 255, 245),
+        width=8
     )
-
-    x = (PAGE_W - fitted.width) // 2
-    y = (PAGE_H - fitted.height) // 2
-    cover.paste(fitted, (x, y))
-
+    cover = Image.alpha_composite(cover, shade)
     draw = ImageDraw.Draw(cover)
 
-    title_font = get_font(125)
-    subtitle_font = get_font(95)
+    def fit_font(text, max_width, start_size, minimum=48):
+        size = start_size
+        while size > minimum:
+            candidate = get_font(size)
+            if draw.textbbox((0, 0), text, font=candidate, stroke_width=3)[2] <= max_width:
+                return candidate
+            size -= 4
+        return get_font(minimum)
 
+    title = "MY AMAZING ANIMALS"
+    subtitle = "COLORING BOOK"
+    title_font = fit_font(title, PAGE_W - 190, 116)
+    subtitle_font = fit_font(subtitle, PAGE_W - 220, 88)
     draw.text(
-        (PAGE_W // 2, 85),
-        "MY AMAZING ANIMALS",
-        font=title_font,
-        fill="#1769AA",
-        stroke_width=2,
-        stroke_fill="white",
-        anchor="mt"
+        (PAGE_W // 2, 100), title, font=title_font, fill="#174D78",
+        stroke_width=5, stroke_fill="white", anchor="mt"
+    )
+    draw.text(
+        (PAGE_W // 2, 250), subtitle, font=subtitle_font, fill="#E64F83",
+        stroke_width=4, stroke_fill="white", anchor="mt"
     )
 
+    # Small retail-style age and page-count ribbon.
+    ribbon = (250, PAGE_H - 205, PAGE_W - 250, PAGE_H - 92)
+    draw.rounded_rectangle(ribbon, radius=48, fill="#FFF3B8", outline="#FFFFFF", width=8)
+    badge_font = get_font(48)
     draw.text(
-        (PAGE_W // 2, 225),
-        "COLORING BOOK",
-        font=subtitle_font,
-        fill="#E94D8A",
-        stroke_width=2,
-        stroke_fill="white",
-        anchor="mt"
+        (PAGE_W // 2, PAGE_H - 177), "AGES 4-8  •  14 COLORING PAGES",
+        font=badge_font, fill="#28536B", anchor="mt"
     )
 
-    cover.save(cover_path, "PNG")
-    print("Colorful cover ready")
-
+    cover.convert("RGB").save(cover_path, "PNG")
+    print("Premium colorful animal cover ready")
     return cover_path
 
 
