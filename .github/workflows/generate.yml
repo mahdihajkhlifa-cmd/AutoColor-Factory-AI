@@ -24,32 +24,24 @@ jobs:
         uses: actions/cache@v4
         with:
           path: |
-            output/cover.png
-            output/images/page_*.png
             output/extra_books/
           key: autocolor-assets-${{ github.run_id }}
           restore-keys: |
             autocolor-assets-
-      - name: Install FFmpeg
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg
-          ffmpeg -version
       - name: Install Python dependencies
+
         run: pip install -r requirements.txt
       - name: Check Python syntax
-        run: python -m py_compile main.py scripts/create_extra_books.py marketing/analyze_book.py marketing/make_video.py scripts/send_telegram.py
+        run: python -m py_compile scripts/create_extra_books.py scripts/send_telegram.py
       - name: Generate the two daily coloring books
-
         run: python scripts/create_extra_books.py
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       - name: Upload the two daily books
-
         uses: actions/upload-artifact@v4
         with:
-          name: AutoColor-Books-and-Ads
+          name: AutoColor-Two-Daily-Books
           path: |
             output/Milo_and_Pips_Forest_Adventure.pdf
             output/Daily_Educational_Book.pdf
