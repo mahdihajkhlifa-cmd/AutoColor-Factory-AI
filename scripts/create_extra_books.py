@@ -113,10 +113,11 @@ def make_storybook():
     pages = []
     for i, (title, story) in enumerate(scenes, 1):
         p = os.path.join(EXTRA, f"story_{i:02d}.png")
-        if not os.path.isfile(p):
+        raw = os.path.join(EXTRA, f"story_art_{i:02d}.png")
+        if not os.path.isfile(raw):
             prompt = f"Portrait children's coloring story illustration in pure black ink line art on white paper. Recurring characters must look consistent: {characters}. Scene: {story} Show the fox and bird clearly with simple woodland environment, bold smooth outlines, large enclosed spaces, no color, no gray, no shading, no words, no letters, no panels, no frames, no border. Leave a broad clean white area near the {'top' if i % 2 else 'bottom'} for story text."
-            generate_art(prompt, p)
-        with Image.open(p) as im:
+            generate_art(prompt, raw)
+        with Image.open(raw) as im:
             page = ImageOps.fit(im.convert("RGB"), (W, H), method=Image.Resampling.LANCZOS)
         add_story_text(page, story, i)
         page.save(p, "PNG")
@@ -160,10 +161,11 @@ def make_educational_book():
     pages = []
     for i, (title, paragraph) in enumerate(lessons, 1):
         p = os.path.join(EXTRA, f"edu_{slug}_{i:02d}.png")
-        if not os.path.isfile(p):
+        raw = os.path.join(EXTRA, f"edu_art_{slug}_{i:02d}.png")
+        if not os.path.isfile(raw):
             prompt = f"Portrait printable children's educational book illustration about {topic}: {title}. Show a clear friendly accurate simple scene for children ages 5 to 9, bold clean black outlines, white background, coloring-book line art, no words, no letters, no labels, no border, no shading."
-            generate_art(prompt, p)
-        with Image.open(p) as im:
+            generate_art(prompt, raw)
+        with Image.open(raw) as im:
             page = ImageOps.fit(im.convert("RGB"), (W, H), method=Image.Resampling.LANCZOS)
         add_educational_text(page, title, paragraph, i)
         page.save(p, "PNG")
