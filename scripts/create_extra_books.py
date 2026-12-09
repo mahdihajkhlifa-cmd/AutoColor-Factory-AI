@@ -284,8 +284,6 @@ def make_educational_book():
             for heading, paragraph in focus_points
         ]
     slug = topic.lower().replace(" ", "_").replace("&", "and").replace(",", "")
-    day_index = date.today().toordinal() % len(topic_bank)
-    topic = topic_bank[day_index]
     cover_art = os.path.join(EXTRA, f"edu_{slug}_cover_art.png")
     cover = os.path.join(EXTRA, f"edu_{slug}_cover.png")
     if not os.path.isfile(cover_art):
