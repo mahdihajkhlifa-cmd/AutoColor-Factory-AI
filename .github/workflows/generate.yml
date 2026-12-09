@@ -39,38 +39,23 @@ jobs:
         run: pip install -r requirements.txt
       - name: Check Python syntax
         run: python -m py_compile main.py scripts/create_extra_books.py marketing/analyze_book.py marketing/make_video.py scripts/send_telegram.py
-      - name: Generate animal coloring book
-        run: python main.py
-        env:
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          FORCE_REGENERATE: ${{ inputs.regenerate_all }}
-      - name: Generate English coloring story and daily educational book
+      - name: Generate the two daily coloring books
+
         run: python scripts/create_extra_books.py
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      - name: Analyze animal book content
-        run: python marketing/analyze_book.py
-      - name: Create advertisement videos
-        run: python marketing/make_video.py
-      - name: Upload all books and advertisements
+      - name: Upload the two daily books
+
         uses: actions/upload-artifact@v4
         with:
           name: AutoColor-Books-and-Ads
           path: |
-            output/Amazing_Animals_Coloring_Book.pdf
             output/Milo_and_Pips_Forest_Adventure.pdf
             output/Daily_Educational_Book.pdf
-            output/book_metadata.json
-            output/book_analysis.json
-            output/advertisements/captions.txt
-            output/cover.png
-            output/images/page_*.png
-            output/advertisements/*.mp4
           if-no-files-found: error
           retention-days: 7
-      - name: Send all three books to Telegram
+      - name: Send both daily books to Telegram
         if: success()
         run: python scripts/send_telegram.py
         env:
