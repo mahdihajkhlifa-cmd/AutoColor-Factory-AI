@@ -388,13 +388,18 @@ def make_educational_book():
         raw = os.path.join(EXTRA, f"edu_art_{slug}_{i:02d}.png")
         if not os.path.isfile(raw):
             prompt = (
-                f"Premium printable children's coloring page showing ONE subject only: {item}. "
-                f"Book theme: {topic}. Show one large recognizable {item}, centered on the page. "
-                "Use pure black clean line art on white paper, smooth bold consistent outlines, "
-                "friendly professional child-appropriate proportions, enough detail to be engaging "
-                "and large open spaces easy for ages 4 to 8 to color. Leave the top 20 percent "
-                "empty for a printed title. No text, no letters, no labels, no extra main objects, "
-                "no color, no gray, no shading, no panels, no frames, no border, no watermark."
+                f"Create one page belonging to a professionally consistent collection of children's coloring book pages. "
+                f"Book theme: {topic}. Page subject: {item}. "
+                f"Show exactly ONE large, friendly, instantly recognizable {item} as the single centered illustration. "
+                "Use a simple, clean, minimal vector-style composition with balanced full-page margins. "
+                "Pure black-and-white line art only on a pure white background: thick, bold, smooth, clean black outlines, "
+                "high contrast, no shading, no gray tones, no color, and no filled color areas. "
+                "Keep shapes clear and include large open spaces that are easy for children ages 4 to 8 to color. "
+                "Leave the upper title area clean, empty, and completely white so the item's name can be printed there later. "
+                "The subject must match the book theme and fill the page attractively without being cropped. "
+                "No generated text, letters, numbers, labels, captions, extra subjects, extra main objects, "
+                "decorative clutter, background scenery, panels, boxes, frames, borders, shadows, gradients, or watermark. "
+                "Print-ready portrait coloring page, crisp high-resolution line art, suitable for 300-DPI printing."
             )
             generate_art(prompt, raw)
         with Image.open(raw) as im:
