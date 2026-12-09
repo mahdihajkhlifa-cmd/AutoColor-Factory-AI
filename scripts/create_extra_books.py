@@ -86,15 +86,55 @@ def add_educational_text(image, title, paragraph, page_no):
         yy += 62
     return image
 
-def title_cover(path, title, subtitle):
-    with Image.open(path) as im:
-        cover = im.convert("RGB")
+def title_cover(art_path, output_path, title, subtitle, ribbon):
+    with Image.open(art_path) as source:
+        cover = ImageOps.fit(
+            source.convert("RGB"), (W, H),
+            method=Image.Resampling.LANCZOS
+        ).convert("RGBA")
+
+    # Elegant translucent title panel, layered over the original artwork.
+    overlay = Image.new("RGBA", cover.size, (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    od.rounded_rectangle(
+        (52, 55, W - 52, 410), radius=62,
+        fill=(255, 255, 255, 224),
+        outline=(255, 255, 255, 245), width=8
+    )
+    cover = Image.alpha_composite(cover, overlay)
     draw = ImageDraw.Draw(cover)
-    title_font, sub_font = font(100, True), font(58, True)
-    draw.rectangle((55, 45, W - 55, 300), fill="white")
-    draw.text((W // 2, 85), title, font=title_font, fill="black", anchor="ma")
-    draw.text((W // 2, 205), subtitle, font=sub_font, fill="black", anchor="ma")
-    cover.save(path, "PNG")
+
+    def fit(text, max_width, initial, minimum=42):
+        size = initial
+        while size > minimum:
+            f = font(size, True)
+            if draw.textbbox((0, 0), text, font=f, stroke_width=3)[2] <= max_width:
+                return f
+            size -= 4
+        return font(minimum, True)
+
+    title_font = fit(title, W - 180, 112)
+    sub_font = fit(subtitle, W - 200, 64)
+    draw.text(
+        (W // 2, 105), title, font=title_font, fill="#174D78",
+        stroke_width=5, stroke_fill="white", anchor="mt"
+    )
+    draw.text(
+        (W // 2, 255), subtitle, font=sub_font, fill="#E65B83",
+        stroke_width=3, stroke_fill="white", anchor="mt"
+    )
+
+    # Contrasting footer ribbon with a short book descriptor.
+    draw.rounded_rectangle(
+        (260, H - 210, W - 260, H - 95),
+        radius=48, fill="#FFF0B8", outline="white", width=8
+    )
+    ribbon_font = fit(ribbon, W - 600, 48, 34)
+    draw.text(
+        (W // 2, H - 180), ribbon, font=ribbon_font,
+        fill="#28536B", anchor="mt"
+    )
+    cover.convert("RGB").save(output_path, "PNG")
 
 def save_pdf(path, cover, pages):
     pdf = canvas.Canvas(path, pagesize=A4)
@@ -117,10 +157,23 @@ def make_storybook():
         ("Friends Together", "Pip thanked Milo and the turtle. They watched the sky turn gold and shared a happy forest picnic."),
         ("A Feather to Remember", "Pip tucked the blue feather beside her nest. She and Milo knew that helping a friend made the day special.")
     ]
+    cover_art = os.path.join(EXTRA, "story_cover_art.png")
     cover = os.path.join(EXTRA, "story_cover.png")
-    if not os.path.isfile(cover):
-        generate_art("Colorful portrait children's storybook cover, Milo a small fox cub with white muzzle and chest, dark paws and green scarf beside Pip a tiny round yellow songbird with orange beak and blue tail feathers, cheerful woodland, polished gentle picture-book illustration, leave clear top space, no text.", cover)
-    title_cover(cover, "MILO AND PIP", "A FOREST COLORING STORY")
+    if not os.path.isfile(cover_art):
+        generate_art(
+            "Premium portrait children's storybook cover illustration, no text. "
+            "Milo, a small red fox cub with a white muzzle, white chest, dark paws "
+            "and a green scarf, stands beside Pip, a tiny round yellow songbird "
+            "with an orange beak and blue tail feathers. They discover a glowing "
+            "blue feather on a winding forest path at golden sunset. Enchanting "
+            "layered woodland, expressive characters, fireflies, flowers, old oak "
+            "tree, warm cinematic storybook lighting, polished professional "
+            "picture-book art. Keep the upper quarter calm and uncluttered for "
+            "the title; characters clear in the middle. No words, letters, logo "
+            "or watermark.",
+            cover_art
+        )
+    title_cover(cover_art, cover, "MILO AND PIP", "A FOREST COLORING STORY", "A FRIENDSHIP ADVENTURE")
     pages = []
     for i, (title, story) in enumerate(scenes, 1):
         p = os.path.join(EXTRA, f"story_{i:02d}.png")
@@ -166,10 +219,19 @@ def make_educational_book():
     day_index = date.today().toordinal() % len(topics)
     topic, lessons = topics[day_index]
     slug = topic.lower().replace(" ", "_")
+    cover_art = os.path.join(EXTRA, f"edu_{slug}_cover_art.png")
     cover = os.path.join(EXTRA, f"edu_{slug}_cover.png")
-    if not os.path.isfile(cover):
-        generate_art(f"Colorful portrait educational children's book cover about {topic}, friendly age-appropriate illustration, attractive bright colors, no words or lettering, leave open title space.", cover)
-    title_cover(cover, topic.upper(), "A DAILY LEARNING ADVENTURE")
+    if not os.path.isfile(cover_art):
+        generate_art(
+            f"Premium portrait educational children's book COVER ART about {topic}, "
+            "no typography. Create a beautiful polished picture-book illustration "
+            "with a clear central subject and delightful small supporting details, "
+            "bright harmonious colors, layered depth, warm inviting light and "
+            "professional retail cover composition. Keep the upper quarter calm "
+            "and uncluttered for a title; no words, letters, labels, logo or watermark.",
+            cover_art
+        )
+    title_cover(cover_art, cover, topic.upper(), "A DAILY LEARNING ADVENTURE", "LEARN • EXPLORE • DISCOVER")
     pages = []
     for i, (title, paragraph) in enumerate(lessons, 1):
         p = os.path.join(EXTRA, f"edu_{slug}_{i:02d}.png")
