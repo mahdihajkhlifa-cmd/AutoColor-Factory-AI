@@ -323,11 +323,6 @@ def make_educational_book():
         "Camping|Tent;Sleeping Bag;Campfire;Backpack;Compass;Camping Lantern",
         "Gardening|Trowel;Flower Pot;Watering Can;Garden Gloves;Rake;Seed Packet",
         "Time and Clocks|Clock;Hourglass;Calendar;Sundial;Watch;Stopwatch",
-        "Shapes in Our World|Circle;Square;Triangle;Rectangle;Oval;Hexagon",
-        "Numbers Around Us|One;Two;Three;Four;Five;Ten",
-        "Alphabet Objects|Apple;Ball;Cat;Drum;Elephant;Fish",
-        "Fairy Tale Objects|Glass Slipper;Magic Wand;Crown;Castle;Golden Key;Storybook",
-        "Pirate Adventure|Treasure Chest;Spyglass;Compass;Pirate Ship;Anchor;Map",
         "Underwater Explorers|Diving Mask;Flippers;Air Tank;Submarine;Underwater Camera;Research Boat"
     ]
     topic_bank = []
