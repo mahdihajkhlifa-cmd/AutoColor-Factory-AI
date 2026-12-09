@@ -94,9 +94,10 @@ def title_cover(art_path, output_path, title, subtitle, ribbon):
     overlay = Image.new("RGBA", cover.size, (0, 0, 0, 0))
     od = ImageDraw.Draw(overlay)
     od.rounded_rectangle(
-        (52, 55, W - 52, 410), radius=62,
-        fill=(255, 255, 255, 224),
-        outline=(255, 255, 255, 245), width=8
+        (52, 55, W - 52, 470), radius=62,
+        # Fully opaque panel hides any accidental lettering generated in the artwork.
+        fill=(255, 255, 255, 255),
+        outline=(255, 255, 255, 255), width=8
     )
     cover = Image.alpha_composite(cover, overlay)
     draw = ImageDraw.Draw(cover)
