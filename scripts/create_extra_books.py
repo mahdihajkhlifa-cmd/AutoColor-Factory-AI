@@ -85,10 +85,9 @@ def add_educational_text(image, title, page_no):
     title_font = font(112, True)
     while draw.textbbox((0, 0), title, font=title_font)[2] > W - 180 and title_font.size > 58:
         title_font = font(title_font.size - 4, True)
-    bbox = draw.textbbox((0, 0), title, font=title_font)
-    draw.text((W // 2, 105), title, font=title_font, fill="#173F5F", anchor="mt")
-    line_y = 105 + bbox[3] - bbox[1] + 24
-    draw.rounded_rectangle((W // 2 - 150, line_y, W // 2 + 150, line_y + 12), radius=6, fill="#F2A541")
+    # Keep the item name bold, solid black, and on a clean white title area.
+    draw.rectangle((70, 55, W - 70, 285), fill="white")
+    draw.text((W // 2, 105), title, font=title_font, fill="black", anchor="mt")
     return image
 
 def title_cover(art_path, output_path, title, subtitle, ribbon):
@@ -400,6 +399,9 @@ def make_educational_book():
             generate_art(prompt, raw)
         with Image.open(raw) as im:
             page = ImageOps.fit(im.convert("RGB"), (W, H), method=Image.Resampling.LANCZOS)
+        # Force educational interiors to pure black-and-white line art too.
+        gray = ImageOps.autocontrast(ImageOps.grayscale(page))
+        page = gray.point(lambda px: 0 if px < 185 else 255, mode="1").convert("RGB")
         add_educational_text(page, item.upper(), i)
         page.save(p, "PNG")
         pages.append(p)
