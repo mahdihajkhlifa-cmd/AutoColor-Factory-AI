@@ -29,14 +29,13 @@ def validate_page_image(path, story_page=False):
         with Image.open(path) as image:
             if image.size != (1654, 2339):
                 fail(f"{path}: wrong image dimensions {image.size}; expected 1654x2339")
-            if story_page:
-                rgb = image.convert("RGB")
-                extrema = rgb.getextrema()
-                if not all(channel[0] == channel[1] for channel in extrema):
-                    fail(f"{path}: story page contains color; expected black-and-white line art")
-                colors = rgb.getcolors(maxcolors=3)
-                if colors is None or any(color not in ((0, 0, 0), (255, 255, 255)) for _, color in colors):
-                    fail(f"{path}: story page is not clean two-tone black-and-white")
+            rgb = image.convert("RGB")
+            extrema = rgb.getextrema()
+            if not all(channel[0] == channel[1] for channel in extrema):
+                fail(f"{path}: interior page contains color; expected black-and-white line art")
+            colors = rgb.getcolors(maxcolors=3)
+            if colors is None or any(color not in ((0, 0, 0), (255, 255, 255)) for _, color in colors):
+                fail(f"{path}: interior page is not clean two-tone black-and-white")
     except SystemExit:
         raise
     except Exception as exc:
