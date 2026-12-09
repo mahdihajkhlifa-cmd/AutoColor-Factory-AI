@@ -66,9 +66,16 @@ def add_story_text(image, text, page_no):
     lines = wrap_lines(draw, text, fnt, max_width)
     line_h = 58
     block_h = len(lines) * line_h + 48
-    # Vary placement by page, leaving the illustration unobstructed.
+
+    # Reserve a genuinely clear white reading area on every story page.
+    # This deliberately removes any illustration lines or coloring shapes
+    # that may have been generated behind the story text.
     y = 115 if page_no % 2 else H - block_h - 110
-    # Place text directly in the illustration's reserved open space; no panel or frame.
+    clear_top = max(0, y - 42)
+    clear_bottom = min(H, y + block_h + 34)
+    draw.rectangle((70, clear_top, W - 70, clear_bottom), fill="white")
+
+    # Text sits directly on the clean page, without a box, panel, or border.
     for i, line in enumerate(lines):
         draw.text((W // 2, y + i * line_h), line, font=fnt, fill="black", anchor="ma")
     return image
@@ -237,7 +244,7 @@ def make_storybook():
                 "Show Milo and Pip clearly with scene details that match the story. "
                 "Bold smooth outlines, large enclosed spaces, simple child-friendly composition. "
                 "No color, no gray, no shading, no words, no letters, no panels, no frames, no border. "
-                f"Leave a broad clean white area near the {'top' if i % 2 else 'bottom'} for story text."
+                f"Leave the {'top' if i % 2 else 'bottom'} 25 percent of the page completely blank pure white for story text: absolutely no branches, leaves, scenery, characters, objects, lines or shading in this reserved area. Keep the full illustration in the remaining page area."
             )
             generate_art(prompt, raw)
         with Image.open(raw) as im:
