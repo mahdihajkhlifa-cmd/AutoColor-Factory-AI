@@ -67,22 +67,15 @@ def add_story_text(image, text, page_no):
         draw.text((W // 2, y + i * line_h), line, font=fnt, fill="black", anchor="ma")
     return image
 
-def add_educational_text(image, title, paragraph, page_no):
+def add_educational_text(image, title, page_no):
     draw = ImageDraw.Draw(image)
-    title_font, body_font = font(72, True), font(43)
-    title_lines = wrap_lines(draw, title, title_font, W - 220)
-    body_lines = wrap_lines(draw, paragraph, body_font, W - 240)
-    block_h = len(title_lines) * 88 + len(body_lines) * 62 + 65
-    y = 100 if page_no % 2 else H - block_h - 100
-    draw.rectangle((85, y - 20, W - 85, y + block_h), fill="white")
-    yy = y
-    for line in title_lines:
-        draw.text((W // 2, yy), line, font=title_font, fill="black", anchor="ma")
-        yy += 88
-    yy += 12
-    for line in body_lines:
-        draw.text((W // 2, yy), line, font=body_font, fill="black", anchor="ma")
-        yy += 62
+    title_font = font(112, True)
+    while draw.textbbox((0, 0), title, font=title_font)[2] > W - 180 and title_font.size > 58:
+        title_font = font(title_font.size - 4, True)
+    bbox = draw.textbbox((0, 0), title, font=title_font)
+    draw.text((W // 2, 105), title, font=title_font, fill="#173F5F", anchor="mt")
+    line_y = 105 + bbox[3] - bbox[1] + 24
+    draw.rounded_rectangle((W // 2 - 150, line_y, W // 2 + 150, line_y + 12), radius=6, fill="#F2A541")
     return image
 
 def title_cover(art_path, output_path, title, subtitle, ribbon):
@@ -229,88 +222,156 @@ def make_storybook():
     print("STORYBOOK PDF CREATED:", story_title)
 
 def make_educational_book():
-    # A 30-day topic rotation: one distinct educational theme and cover per day.
-    topic_bank = [
-        "Amazing Space", "Wonderful Oceans", "Green Forests", "Dinosaur Discoveries",
-        "The Human Body", "Weather and Climate", "Amazing Insects", "Our Solar System",
-        "World of Birds", "Under the Sea", "Rocks and Minerals", "Amazing Machines",
-        "Life on a Farm", "Deserts and Dunes", "Mountains and Volcanoes",
-        "The Water Cycle", "Our Five Senses", "Habitats Around the World",
-        "Pollinators and Plants", "The Arctic and Antarctic", "Ancient Egypt",
-        "Inventors and Inventions", "The Science of Light", "Space Exploration",
-        "Healthy Food", "The Animal Kingdom", "Rivers and Lakes",
-        "Earth and Its Layers", "Simple Machines", "Our Solar Neighbourhood"
+    # 100 distinct themes; each page features one named object only.
+    rows = [
+        "Planets|Mercury;Venus;Earth;Mars;Jupiter;Saturn;Uranus;Neptune",
+        "Dinosaurs|Tyrannosaurus;Triceratops;Stegosaurus;Brachiosaurus;Ankylosaurus;Diplodocus",
+        "Human Body|Brain;Heart;Lungs;Stomach;Skeleton;Muscles",
+        "Ocean Life|Whale;Dolphin;Octopus;Sea Turtle;Seahorse;Jellyfish",
+        "Farm Animals|Cow;Horse;Sheep;Goat;Pig;Chicken",
+        "Forest Animals|Fox;Deer;Bear;Hedgehog;Wolf;Squirrel",
+        "Safari Animals|Lion;Elephant;Giraffe;Zebra;Rhinoceros;Cheetah",
+        "Polar Animals|Polar Bear;Arctic Fox;Penguin;Walrus;Seal;Snowy Owl",
+        "Desert Life|Camel;Fennec Fox;Scorpion;Desert Tortoise;Meerkat;Lizard",
+        "Pet Friends|Cat;Dog;Rabbit;Hamster;Guinea Pig;Budgie",
+        "Birds of the World|Peacock;Flamingo;Toucan;Owl;Eagle;Parrot",
+        "Butterflies|Monarch Butterfly;Swallowtail;Blue Morpho;Painted Lady;Glasswing",
+        "Amazing Insects|Ladybug;Beetle;Dragonfly;Grasshopper;Praying Mantis;Firefly",
+        "Garden Flowers|Sunflower;Rose;Tulip;Daisy;Lavender;Daffodil",
+        "Fruit Basket|Apple;Banana;Orange;Strawberry;Pineapple;Watermelon",
+        "Vegetable Patch|Carrot;Broccoli;Pumpkin;Tomato;Corn;Bell Pepper",
+        "Trees|Oak;Pine;Palm;Willow;Baobab;Cherry Tree",
+        "Mushrooms|Morel;Chanterelle;Oyster Mushroom;Puffball;Porcini",
+        "Jungle Plants|Monstera;Orchid;Bromeliad;Fern;Pitcher Plant;Bamboo",
+        "Seeds and Sprouts|Acorn;Bean Seed;Sunflower Seed;Coconut;Dandelion Seed;Seedling",
+        "Weather|Sun;Rain Cloud;Snowflake;Lightning;Rainbow;Wind Vane",
+        "Water Cycle|Evaporation;Cloud;Condensation;Raindrop;River;Ocean",
+        "Volcanoes|Shield Volcano;Cinder Cone;Lava Flow;Crater;Magma Chamber",
+        "Rocks and Minerals|Amethyst;Quartz;Granite;Obsidian;Geode;Fossil",
+        "Mountain World|Snowy Peak;Mountain Goat;Glacier;Alpine Lake;Mountain Cabin",
+        "Rivers and Lakes|River Otter;Beaver;Water Lily;Trout;Swan;Kingfisher",
+        "Rainforest|Sloth;Jaguar;Toucan;Tree Frog;Howler Monkey;Orchid",
+        "Caves|Stalactite;Stalagmite;Cave Bat;Cave Salamander;Underground Lake;Crystal",
+        "Continents|Africa;Asia;Europe;North America;South America;Australia",
+        "World Landmarks|Eiffel Tower;Pyramids;Great Wall;Taj Mahal;Colosseum;Statue of Liberty",
+        "Ancient Egypt|Sphinx;Pyramid;Sarcophagus;Hieroglyph;Canopic Jar;Obelisk",
+        "Castles|Drawbridge;Tower;Crown;Throne;Knight Helmet;Coat of Arms",
+        "Space Exploration|Astronaut;Space Shuttle;Space Station;Moon Rover;Space Probe;Telescope",
+        "Stars and Galaxies|Red Giant;Nebula;Spiral Galaxy;Constellation;Star Cluster",
+        "Moon Discoveries|Full Moon;Crescent Moon;Lunar Crater;Moon Rover;Lunar Module;Moon Rock",
+        "Rockets|Rocket;Booster;Space Capsule;Launch Pad;Satellite;Mission Control",
+        "Airplanes|Biplane;Passenger Plane;Glider;Seaplane;Cargo Plane;Jet Engine",
+        "Trains|Steam Train;Electric Train;Bullet Train;Caboose;Railway Signal;Train Station",
+        "Ships and Boats|Sailboat;Ferry;Submarine;Lifeboat;Cargo Ship;Canoe",
+        "Road Vehicles|Car;Bus;Taxi;Motorcycle;Bicycle;Scooter",
+        "Construction Machines|Excavator;Bulldozer;Crane;Dump Truck;Road Roller;Concrete Mixer",
+        "Emergency Vehicles|Fire Engine;Ambulance;Police Car;Rescue Helicopter;Fire Boat",
+        "Musical Instruments|Piano;Guitar;Violin;Drum;Trumpet;Flute",
+        "Sports Equipment|Football;Basketball;Tennis Racket;Skateboard;Hockey Stick;Baseball Glove",
+        "Olympic Sports|Swimming;Gymnastics;Cycling;Archery;Fencing;Athletics",
+        "Jobs and Professions|Teacher;Doctor;Chef;Builder;Farmer;Pilot",
+        "Tools|Hammer;Screwdriver;Wrench;Pliers;Saw;Tape Measure",
+        "Kitchen Tools|Whisk;Rolling Pin;Spatula;Colander;Ladle;Measuring Cup",
+        "School Supplies|Pencil;Eraser;Ruler;Backpack;Crayons;Scissors",
+        "Clothing|T-Shirt;Jacket;Boots;Hat;Scarf;Gloves",
+        "Furniture|Chair;Table;Sofa;Bed;Bookshelf;Lamp",
+        "Rooms at Home|Kitchen;Bedroom;Bathroom;Living Room;Dining Room;Garden Shed",
+        "Healthy Food|Milk;Egg;Bread;Yogurt;Cheese;Oatmeal",
+        "Five Senses|Eye;Ear;Nose;Tongue;Hand",
+        "Teeth and Smiles|Incisor;Canine;Molar;Toothbrush;Toothpaste;Dental Floss",
+        "Bones and Skeleton|Skull;Rib Cage;Spine;Femur;Hand Bones;Foot Bones",
+        "The Heart|Heart;Artery;Vein;Blood Cell;Pulse;Stethoscope",
+        "The Brain|Brain;Neuron;Cerebellum;Memory;Nervous System",
+        "Simple Machines|Lever;Pulley;Wheel and Axle;Inclined Plane;Wedge;Screw",
+        "Magnets|Bar Magnet;Horseshoe Magnet;Compass;Magnetic Field;Iron Filings",
+        "Light and Colors|Prism;Rainbow;Mirror;Shadow;Magnifying Glass;Kaleidoscope",
+        "Sound and Music|Sound Wave;Bell;Echo;Tuning Fork;Speaker;Ear",
+        "Electricity|Battery;Light Bulb;Plug;Switch;Circuit;Solar Panel",
+        "Robots|Robot Dog;Robot Arm;Wheeled Robot;Humanoid Robot;Robot Vacuum;Rover",
+        "Inventions|Telephone;Light Bulb;Printing Press;Airplane;Camera;Radio",
+        "Computers|Keyboard;Mouse;Monitor;Laptop;Tablet;Printer",
+        "Communication|Letter;Postcard;Telephone;Walkie-Talkie;Email;Satellite Dish",
+        "Recycling|Paper Bin;Glass Bottle;Plastic Bottle;Can;Compost;Recycling Truck",
+        "Protecting Nature|Reusable Bag;Bird Feeder;Tree Planting;Clean River;Wildlife Sign;Bicycle",
+        "Ancient Creatures|Mammoth;Saber-Toothed Cat;Trilobite;Pterosaur;Ammonite;Giant Ground Sloth",
+        "Fossils|Ammonite Fossil;Fern Fossil;Fish Fossil;Dinosaur Footprint;Trilobite Fossil;Petrified Wood",
+        "Coral Reef|Clownfish;Coral;Sea Anemone;Manta Ray;Clam;Moray Eel",
+        "Sharks and Rays|Great White Shark;Hammerhead Shark;Whale Shark;Stingray;Manta Ray;Sawfish",
+        "Seashore Treasures|Scallop;Conch;Sand Dollar;Hermit Crab;Starfish;Sea Urchin",
+        "Pond Life|Frog;Dragonfly;Tadpole;Duck;Water Lily;Pond Snail",
+        "Animal Tracks|Bear Track;Fox Track;Deer Track;Bird Footprint;Rabbit Track;Dinosaur Track",
+        "Animal Homes|Bird Nest;Beehive;Anthill;Beaver Lodge;Rabbit Burrow;Spider Web",
+        "Animal Babies|Calf;Foal;Lamb;Cub;Kitten;Chick",
+        "Nocturnal Animals|Owl;Bat;Raccoon;Hedgehog;Moth;Possum",
+        "Arctic and Antarctic|Emperor Penguin;Arctic Hare;Narwhal;Musk Ox;Leopard Seal;Snowy Petrel",
+        "African Wildlife|Gorilla;Hippopotamus;Hyena;Ostrich;Warthog;Gazelle",
+        "Australian Wildlife|Koala;Kangaroo;Wombat;Platypus;Emu;Kookaburra",
+        "Asian Wildlife|Panda;Tiger;Orangutan;Komodo Dragon;Yak;Peacock",
+        "European Wildlife|Red Deer;Badger;Hedgehog;Lynx;Wild Boar;Red Squirrel",
+        "Reptiles|Chameleon;Iguana;Gecko;Crocodile;Python;Tortoise",
+        "Amphibians|Tree Frog;Salamander;Newt;Toad;Axolotl;Caecilian",
+        "Spiders and Webs|Garden Spider;Tarantula;Jumping Spider;Orb Web;Spiderling;Water Spider",
+        "Bees and Pollination|Honeybee;Bumblebee;Beehive;Pollen Basket;Flower;Honeycomb",
+        "Butterfly Life Cycle|Egg;Caterpillar;Chrysalis;Butterfly;Milkweed;Cocoon",
+        "Farm Crops|Wheat;Rice;Corn;Sunflower;Cotton;Soybean",
+        "Farm Tools|Tractor;Plow;Wheelbarrow;Pitchfork;Watering Can;Scarecrow",
+        "World Foods|Sushi;Taco;Pasta;Couscous;Dumpling;Pizza",
+        "Breads and Baking|Baguette;Pretzel;Croissant;Flatbread;Muffin;Loaf",
+        "Celebrations|Birthday Cake;Gift;Lantern;Party Hat;Firework;Greeting Card",
+        "Seasons|Spring Flower;Summer Sun;Autumn Leaf;Winter Snowman;Rain Boots;Sled",
+        "Road Safety|Traffic Light;Stop Sign;Crosswalk;Bicycle Helmet;Seat Belt;Road Sign",
+        "Camping|Tent;Sleeping Bag;Campfire;Backpack;Compass;Camping Lantern",
+        "Gardening|Trowel;Flower Pot;Watering Can;Garden Gloves;Rake;Seed Packet",
+        "Time and Clocks|Clock;Hourglass;Calendar;Sundial;Watch;Stopwatch",
+        "Shapes in Our World|Circle;Square;Triangle;Rectangle;Oval;Hexagon",
+        "Numbers Around Us|One;Two;Three;Four;Five;Ten",
+        "Alphabet Objects|Apple;Ball;Cat;Drum;Elephant;Fish",
+        "Fairy Tale Objects|Glass Slipper;Magic Wand;Crown;Castle;Golden Key;Storybook",
+        "Pirate Adventure|Treasure Chest;Spyglass;Compass;Pirate Ship;Anchor;Map",
+        "Underwater Explorers|Diving Mask;Flippers;Air Tank;Submarine;Underwater Camera;Research Boat"
     ]
-    topic = topic_bank[date.today().toordinal() % len(topic_bank)]
-    lesson_sets = {
-        "Amazing Space": [
-            ("The Sun", "The Sun is a star. It gives Earth light and warmth."),
-            ("Our Planet", "Earth is the planet where we live. It has land, oceans and air."),
-            ("The Moon", "The Moon travels around Earth. Sunlight makes it visible."),
-            ("The Solar System", "Eight planets travel around the Sun. Earth is one of them."),
-            ("Day and Night", "Earth spins. The side facing the Sun has day, while the other side has night."),
-            ("Explore Safely", "Look at the night sky with an adult. Never look directly at the Sun.")
-        ],
-        "Wonderful Oceans": [
-            ("Ocean Homes", "Oceans are huge bodies of salt water. Many plants and animals live there."),
-            ("Coral Reefs", "Coral reefs are living habitats that shelter many sea creatures."),
-            ("Sea Turtles", "Sea turtles breathe air and return to the surface for a breath."),
-            ("Dolphins", "Dolphins are mammals. They breathe air through a blowhole."),
-            ("Keep Water Clean", "Rubbish can harm ocean life. Put waste in the right bin."),
-            ("Ocean Helpers", "People can protect oceans by reducing plastic and caring for beaches.")
-        ],
-        "Green Forests": [
-            ("Tree Homes", "Trees give food and shelter to birds, insects and other animals."),
-            ("Forest Layers", "Forests have layers, from the leafy canopy to the forest floor."),
-            ("Seeds Grow", "Many trees begin as seeds. With water and light, they can grow."),
-            ("Forest Animals", "Foxes, owls, deer and many other animals make homes in forests."),
-            ("Why Forests Matter", "Forests help clean the air, protect soil and support life."),
-            ("Be a Forest Friend", "Stay on paths, leave wildlife undisturbed and never leave litter.")
-        ]
-    }
-    # Other daily themes use a clear, age-friendly six-part learning structure.
-    focus_points = [
-        ("Meet the Topic", "Discover what {topic} means and where we can find it in the world."),
-        ("Important Parts", "Explore the main parts of {topic} and how they fit together."),
-        ("How It Works", "Look closely at how things in {topic} work in everyday life."),
-        ("Nature and People", "Learn how {topic} connects with plants, animals and people."),
-        ("Amazing Details", "Notice interesting details, patterns and discoveries about {topic}."),
-        ("Care and Discovery", "Keep learning about {topic} safely and think of ways to care for our world.")
-    ]
-    lessons = lesson_sets.get(topic)
-    if lessons is None:
-        lessons = [
-            (heading, paragraph.format(topic=topic))
-            for heading, paragraph in focus_points
-        ]
-    slug = topic.lower().replace(" ", "_").replace("&", "and").replace(",", "")
+    topic_bank = []
+    for row in rows:
+        topic, values = row.split("|", 1)
+        topic_bank.append((topic, [v.strip() for v in values.split(";") if v.strip()]))
+
+    topic, items = topic_bank[date.today().toordinal() % len(topic_bank)]
+    slug = topic.lower().replace(" ", "_").replace("&", "and").replace(",", "").replace("'", "")
     cover_art = os.path.join(EXTRA, f"edu_{slug}_cover_art.png")
     cover = os.path.join(EXTRA, f"edu_{slug}_cover.png")
     if not os.path.isfile(cover_art):
         generate_art(
-            f"Premium portrait educational children's book COVER ART about {topic}, "
-            "no typography. Create a beautiful polished picture-book illustration "
-            "with a clear central subject and delightful small supporting details, "
-            "bright harmonious colors, layered depth, warm inviting light and "
-            "professional retail cover composition. Keep the upper quarter calm "
-            "and uncluttered for a title; no words, letters, labels, logo or watermark.",
-            cover_art
+            f"Premium portrait children's educational coloring book cover about {topic}. "
+            "Make this theme unmistakable with a polished, joyful, age-appropriate "
+            "illustration, rich harmonious colors, layered composition and professional "
+            "retail design. No words, letters, labels, logos or watermark."
+            , cover_art
         )
-    title_cover(cover_art, cover, topic.upper(), "A DAILY LEARNING ADVENTURE", "LEARN • EXPLORE • DISCOVER")
+    title_cover(cover_art, cover, topic.upper(), "A COLORING DISCOVERY BOOK", "LEARN • COLOR • DISCOVER")
+
     pages = []
-    for i, (title, paragraph) in enumerate(lessons, 1):
+    for i, item in enumerate(items, 1):
         p = os.path.join(EXTRA, f"edu_{slug}_{i:02d}.png")
         raw = os.path.join(EXTRA, f"edu_art_{slug}_{i:02d}.png")
         if not os.path.isfile(raw):
-            prompt = f"Portrait printable children's educational book illustration about {topic}: {title}. Show a clear friendly accurate simple scene for children ages 5 to 9, bold clean black outlines, white background, coloring-book line art, no words, no letters, no labels, no border, no shading."
+            prompt = (
+                f"Premium printable children's coloring page showing ONE subject only: {item}. "
+                f"Book theme: {topic}. Show one large recognizable {item}, centered on the page. "
+                "Use pure black clean line art on white paper, smooth bold consistent outlines, "
+                "friendly professional child-appropriate proportions, enough detail to be engaging "
+                "and large open spaces easy for ages 4 to 8 to color. Leave the top 20 percent "
+                "empty for a printed title. No text, no letters, no labels, no extra main objects, "
+                "no color, no gray, no shading, no panels, no frames, no border, no watermark."
+            )
             generate_art(prompt, raw)
         with Image.open(raw) as im:
             page = ImageOps.fit(im.convert("RGB"), (W, H), method=Image.Resampling.LANCZOS)
-        add_educational_text(page, title, paragraph, i)
+        add_educational_text(page, item.upper(), i)
         page.save(p, "PNG")
         pages.append(p)
+
     save_pdf(os.path.join(OUT, "Daily_Educational_Book.pdf"), cover, pages)
-    print("EDUCATIONAL PDF CREATED:", topic)
+    print(f"EDUCATIONAL PDF CREATED: {topic} ({len(pages)} single-object pages)")
 
 def main():
     make_storybook()
