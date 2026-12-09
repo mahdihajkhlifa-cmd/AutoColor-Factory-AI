@@ -1,17 +1,16 @@
-import glob
+import json
 import os
-import re
 import sys
 
 from PIL import Image
 from pypdf import PdfReader
 
 OUT = "output"
-EXTRA = os.path.join(OUT, "extra_books")
-BOOKS = {
-    "Milo_and_Pips_Forest_Adventure.pdf": re.compile(r"^story_(?!art_).+_\d{2}\.png$"),
-    "Daily_Educational_Book.pdf": re.compile(r"^edu_(?!art_).+_\d{2}\.png$"),
-}
+MANIFEST = os.path.join(OUT, "book_validation_manifest.json")
+BOOKS = (
+    "Milo_and_Pips_Forest_Adventure.pdf",
+    "Daily_Educational_Book.pdf",
+)
 EXPECTED_A4 = (595.0, 842.0)
 TOLERANCE = 5.0
 
@@ -22,6 +21,8 @@ def fail(message):
 
 
 def validate_page_image(path, story_page=False):
+    if not os.path.isfile(path):
+        fail(f"Missing generated page image: {path}")
     try:
         with Image.open(path) as image:
             image.verify()
@@ -33,7 +34,6 @@ def validate_page_image(path, story_page=False):
                 extrema = rgb.getextrema()
                 if not all(channel[0] == channel[1] for channel in extrema):
                     fail(f"{path}: story page contains color; expected black-and-white line art")
-                # Every channel must be strictly black or white after thresholding.
                 colors = rgb.getcolors(maxcolors=3)
                 if colors is None or any(color not in ((0, 0, 0), (255, 255, 255)) for _, color in colors):
                     fail(f"{path}: story page is not clean two-tone black-and-white")
@@ -44,8 +44,16 @@ def validate_page_image(path, story_page=False):
 
 
 def main():
+    if not os.path.isfile(MANIFEST):
+        fail(f"Missing validation manifest: {MANIFEST}")
+    try:
+        with open(MANIFEST, "r", encoding="utf-8") as handle:
+            manifest = json.load(handle)
+    except Exception as exc:
+        fail(f"Cannot read validation manifest: {exc}")
+
     errors = []
-    for pdf_name, pattern in BOOKS.items():
+    for pdf_name in BOOKS:
         pdf_path = os.path.join(OUT, pdf_name)
         if not os.path.isfile(pdf_path):
             errors.append(f"Missing PDF: {pdf_path}")
@@ -54,36 +62,40 @@ def main():
             errors.append(f"PDF is unexpectedly small: {pdf_path}")
             continue
 
-        page_images = sorted(
-            path for path in glob.glob(os.path.join(EXTRA, "*.png"))
-            if pattern.match(os.path.basename(path))
-        )
-        if not page_images:
-            errors.append(f"No generated interior page images found for {pdf_name}")
+        page_paths = manifest.get(pdf_name)
+        if not isinstance(page_paths, list) or not page_paths:
+            errors.append(f"Manifest has no interior pages for {pdf_name}")
             continue
 
         is_story = pdf_name.startswith("Milo_")
         try:
-            for path in page_images:
-                validate_page_image(path, story_page=is_story)
+            for relative_path in page_paths:
+                image_path = os.path.normpath(os.path.join(OUT, relative_path))
+                if os.path.commonpath([os.path.abspath(OUT), os.path.abspath(image_path)]) != os.path.abspath(OUT):
+                    fail(f"Unsafe image path in manifest: {relative_path}")
+                validate_page_image(image_path, story_page=is_story)
+
             reader = PdfReader(pdf_path, strict=True)
             if reader.is_encrypted:
                 errors.append(f"{pdf_name}: PDF is encrypted")
                 continue
-            expected_pages = len(page_images) + 1  # one cover plus all interior pages
+            expected_pages = len(page_paths) + 1
             if len(reader.pages) != expected_pages:
                 errors.append(
                     f"{pdf_name}: has {len(reader.pages)} PDF pages, "
-                    f"but expected {expected_pages} (cover + {len(page_images)} interiors)"
+                    f"but expected {expected_pages} (cover + {len(page_paths)} interiors)"
                 )
                 continue
+            bad_size = False
             for index, page in enumerate(reader.pages, 1):
                 width = float(page.mediabox.width)
                 height = float(page.mediabox.height)
                 if abs(width - EXPECTED_A4[0]) > TOLERANCE or abs(height - EXPECTED_A4[1]) > TOLERANCE:
                     errors.append(f"{pdf_name}: page {index} is not A4 ({width:.1f} x {height:.1f} pt)")
+                    bad_size = True
                     break
-            print(f"PASS: {pdf_name} — {len(reader.pages)} valid A4 pages")
+            if not bad_size:
+                print(f"PASS: {pdf_name} — {len(reader.pages)} valid A4 pages")
         except SystemExit:
             raise
         except Exception as exc:
