@@ -31,7 +31,12 @@ def generate_art(prompt, path):
     r = requests.post(API_URL, headers={"Authorization": f"Bearer {API_TOKEN}", "Content-Type": "application/json"}, json={"prompt": prompt, "steps": 4}, timeout=180)
     if r.status_code == 429:
         raise RuntimeError("Cloudflare HTTP 429 rate limit. Stop and try later.")
-    r.raise_for_status()
+    if not r.ok:
+        try:
+            detail = r.json()
+        except ValueError:
+            detail = r.text[:2000]
+        raise RuntimeError(f"Cloudflare HTTP {r.status_code}: {detail}")
     data = r.json()
     if not data.get("success") or not data.get("result", {}).get("image"):
         raise RuntimeError(f"Cloudflare image generation failed: {data.get('errors')}")
