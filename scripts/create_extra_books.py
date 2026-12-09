@@ -1,5 +1,6 @@
 import os
 import io
+import json
 import textwrap
 import requests
 from datetime import date
@@ -149,6 +150,19 @@ def save_pdf(path, cover, pages):
         pdf.showPage()
     pdf.save()
 
+
+def record_validation_manifest(book_name, pages):
+    manifest_path = os.path.join(OUT, "book_validation_manifest.json")
+    try:
+        with open(manifest_path, "r", encoding="utf-8") as handle:
+            manifest = json.load(handle)
+    except (FileNotFoundError, json.JSONDecodeError):
+        manifest = {}
+    manifest[book_name] = [os.path.relpath(page, OUT) for page in pages]
+    with open(manifest_path, "w", encoding="utf-8") as handle:
+        json.dump(manifest, handle, indent=2)
+
+
 def make_storybook():
     # Milo and Pip stay visually consistent, but the plot changes every day.
     characters = "Milo is a small curious red fox cub with a white muzzle, white chest, dark paws and a green scarf. Pip is a tiny round yellow songbird with a small orange beak and blue tail feathers."
@@ -236,6 +250,7 @@ def make_storybook():
         page.save(p, "PNG")
         pages.append(p)
     save_pdf(os.path.join(OUT, "Milo_and_Pips_Forest_Adventure.pdf"), cover, pages)
+    record_validation_manifest("Milo_and_Pips_Forest_Adventure.pdf", pages)
     print("STORYBOOK PDF CREATED:", story_title)
 
 def make_educational_book():
@@ -383,6 +398,7 @@ def make_educational_book():
         pages.append(p)
 
     save_pdf(os.path.join(OUT, "Daily_Educational_Book.pdf"), cover, pages)
+    record_validation_manifest("Daily_Educational_Book.pdf", pages)
     print(f"EDUCATIONAL PDF CREATED: {topic} ({len(pages)} single-object pages)")
 
 def main():
