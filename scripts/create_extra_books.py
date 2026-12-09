@@ -86,6 +86,16 @@ def add_educational_text(image, title, paragraph, page_no):
         yy += 62
     return image
 
+def title_cover(path, title, subtitle):
+    with Image.open(path) as im:
+        cover = im.convert("RGB")
+    draw = ImageDraw.Draw(cover)
+    title_font, sub_font = font(100, True), font(58, True)
+    draw.rectangle((55, 45, W - 55, 300), fill="white")
+    draw.text((W // 2, 85), title, font=title_font, fill="black", anchor="ma")
+    draw.text((W // 2, 205), subtitle, font=sub_font, fill="black", anchor="ma")
+    cover.save(path, "PNG")
+
 def save_pdf(path, cover, pages):
     pdf = canvas.Canvas(path, pagesize=A4)
     w, h = A4
@@ -110,6 +120,7 @@ def make_storybook():
     cover = os.path.join(EXTRA, "story_cover.png")
     if not os.path.isfile(cover):
         generate_art("Colorful portrait children's storybook cover, Milo a small fox cub with white muzzle and chest, dark paws and green scarf beside Pip a tiny round yellow songbird with orange beak and blue tail feathers, cheerful woodland, polished gentle picture-book illustration, leave clear top space, no text.", cover)
+    title_cover(cover, "MILO AND PIP", "A FOREST COLORING STORY")
     pages = []
     for i, (title, story) in enumerate(scenes, 1):
         p = os.path.join(EXTRA, f"story_{i:02d}.png")
@@ -158,6 +169,7 @@ def make_educational_book():
     cover = os.path.join(EXTRA, f"edu_{slug}_cover.png")
     if not os.path.isfile(cover):
         generate_art(f"Colorful portrait educational children's book cover about {topic}, friendly age-appropriate illustration, attractive bright colors, no words or lettering, leave open title space.", cover)
+    title_cover(cover, topic.upper(), "A DAILY LEARNING ADVENTURE")
     pages = []
     for i, (title, paragraph) in enumerate(lessons, 1):
         p = os.path.join(EXTRA, f"edu_{slug}_{i:02d}.png")
