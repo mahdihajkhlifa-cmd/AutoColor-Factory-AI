@@ -110,14 +110,21 @@ def title_cover(art_path, output_path, title, subtitle, ribbon):
             size -= 4
         return font(minimum, True)
 
-    title_font = fit(title, W - 180, 112)
-    sub_font = fit(subtitle, W - 200, 64)
+    if title:
+        title_font = fit(title, W - 180, 112)
+        draw.text(
+            (W // 2, 105), title, font=title_font, fill="#174D78",
+            stroke_width=5, stroke_fill="white", anchor="mt"
+        )
+        subtitle_y = 255
+        subtitle_size = 64
+    else:
+        # Story covers show only the story title, never the character-brand heading.
+        subtitle_y = 145
+        subtitle_size = 104
+    sub_font = fit(subtitle, W - 200, subtitle_size)
     draw.text(
-        (W // 2, 105), title, font=title_font, fill="#174D78",
-        stroke_width=5, stroke_fill="white", anchor="mt"
-    )
-    draw.text(
-        (W // 2, 255), subtitle, font=sub_font, fill="#E65B83",
+        (W // 2, subtitle_y), subtitle, font=sub_font, fill="#E65B83",
         stroke_width=3, stroke_fill="white", anchor="mt"
     )
 
@@ -202,7 +209,7 @@ def make_storybook():
             "No words, letters, logos or watermark.",
             cover_art
         )
-    title_cover(cover_art, cover, "MILO AND PIP", story_title.upper(), "A BRAND-NEW COLORING ADVENTURE")
+    title_cover(cover_art, cover, "", story_title.upper(), "A BRAND-NEW COLORING ADVENTURE")
     pages = []
     for i, (title, story) in enumerate(scenes, 1):
         p = os.path.join(EXTRA, f"story_{slug}_{i:02d}.png")
@@ -220,6 +227,10 @@ def make_storybook():
             generate_art(prompt, raw)
         with Image.open(raw) as im:
             page = ImageOps.fit(im.convert("RGB"), (W, H), method=Image.Resampling.LANCZOS)
+        # Force every story interior to clean black-and-white printable line art,
+        # even if the image model accidentally adds colored fills.
+        gray = ImageOps.autocontrast(ImageOps.grayscale(page))
+        page = gray.point(lambda px: 0 if px < 185 else 255, mode="1").convert("RGB")
         add_story_text(page, story, i)
         page.save(p, "PNG")
         pages.append(p)
