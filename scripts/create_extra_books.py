@@ -67,15 +67,14 @@ def add_story_text(image, text, page_no):
     line_h = 58
     block_h = len(lines) * line_h + 48
 
-    # Reserve a genuinely clear white reading area on every story page.
-    # This deliberately removes any illustration lines or coloring shapes
-    # that may have been generated behind the story text.
-    y = 115 if page_no % 2 else H - block_h - 110
-    clear_top = max(0, y - 42)
-    clear_bottom = min(H, y + block_h + 34)
-    draw.rectangle((70, clear_top, W - 70, clear_bottom), fill="white")
+    # Reserve a clean white caption area across the bottom of every story page.
+    # This removes any generated illustration marks behind the story text.
+    reserved_top = H - 600
+    reserved_bottom = H - 65
+    draw.rectangle((70, reserved_top, W - 70, reserved_bottom), fill="white")
+    y = reserved_top + max(20, (reserved_bottom - reserved_top - block_h) // 2)
 
-    # Text sits directly on the clean page, without a box, panel, or border.
+    # Place the caption directly on white paper, with no box, panel, or border.
     for i, line in enumerate(lines):
         draw.text((W // 2, y + i * line_h), line, font=fnt, fill="black", anchor="ma")
     return image
@@ -237,13 +236,18 @@ def make_storybook():
         raw = os.path.join(EXTRA, f"story_art_{slug}_{i:02d}.png")
         if not os.path.isfile(raw):
             prompt = (
-                f"Portrait children's coloring story illustration in pure black ink line art on white paper. "
-                f"Recurring characters must look consistent: {characters}. "
-                f"Story setting: {setting}. Chapter: {title}. Scene: {story} "
-                "Show Milo and Pip clearly with scene details that match the story. "
-                "Bold smooth outlines, large enclosed spaces, simple child-friendly composition. "
-                "No color, no gray, no shading, no words, no letters, no panels, no frames, no border. "
-                f"Leave the {'top' if i % 2 else 'bottom'} 25 percent of the page completely blank pure white for story text: absolutely no branches, leaves, scenery, characters, objects, lines or shading in this reserved area. Keep the full illustration in the remaining page area."
+                f"Portrait children's story coloring-book page, subject: Milo and Pip in this story scene. "
+                f"Scene: {story}. Setting: {setting}. Chapter: {title}. "
+                f"Recurring character designs must remain identical on every page: {characters}. "
+                "Single centered illustration, simple clean minimal vector-style composition, full-page balanced margins. "
+                "Pure black-and-white line art only on a pure white background, thick bold smooth black outlines, high contrast, "
+                "large open enclosed spaces that are easy for children ages 4-8 to color. "
+                "No shading, no gray tones, no color, no color fill, no gradients, no generated text, no letters, "
+                "no panels, no boxes, no frames, no borders, no watermark. "
+                "Reserve the entire bottom 25 percent of the page as completely empty pure white space for a short story caption "
+                "to be added later: absolutely no characters, objects, scenery, lines, marks or shading in that area. "
+                "Keep the complete illustration centered in the upper 75 percent, with nothing cropped. "
+                "Crisp high-resolution print-ready portrait coloring page, suitable for 300-DPI printing."
             )
             generate_art(prompt, raw)
         with Image.open(raw) as im:
