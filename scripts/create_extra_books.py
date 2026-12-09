@@ -62,8 +62,7 @@ def add_story_text(image, text, page_no):
     block_h = len(lines) * line_h + 48
     # Vary placement by page, leaving the illustration unobstructed.
     y = 115 if page_no % 2 else H - block_h - 110
-    # Clean white text area without a frame or border.
-    draw.rectangle((90, y - 18, W - 90, y + block_h), fill="white")
+    # Place text directly in the illustration's reserved open space; no panel or frame.
     for i, line in enumerate(lines):
         draw.text((W // 2, y + i * line_h), line, font=fnt, fill="black", anchor="ma")
     return image
