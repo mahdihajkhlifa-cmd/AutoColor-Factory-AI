@@ -257,6 +257,9 @@ def make_storybook():
         gray = ImageOps.autocontrast(ImageOps.grayscale(page))
         page = gray.point(lambda px: 0 if px < 185 else 255, mode="1").convert("RGB")
         add_story_text(page, story, i)
+        # Re-binarize after adding the caption so anti-aliased font edges
+        # cannot introduce gray pixels into strict two-tone interior pages.
+        page = ImageOps.grayscale(page).point(lambda px: 0 if px < 200 else 255, mode="1").convert("RGB")
         page.save(p, "PNG")
         pages.append(p)
     save_pdf(os.path.join(OUT, "Milo_and_Pips_Forest_Adventure.pdf"), cover, pages)
@@ -412,6 +415,8 @@ def make_educational_book():
         gray = ImageOps.autocontrast(ImageOps.grayscale(page))
         page = gray.point(lambda px: 0 if px < 185 else 255, mode="1").convert("RGB")
         add_educational_text(page, item.upper(), i)
+        # Re-binarize after adding the title to keep the whole page strictly black and white.
+        page = ImageOps.grayscale(page).point(lambda px: 0 if px < 200 else 255, mode="1").convert("RGB")
         page.save(p, "PNG")
         pages.append(p)
 
