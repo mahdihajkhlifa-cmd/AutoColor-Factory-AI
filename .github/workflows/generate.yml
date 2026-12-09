@@ -32,12 +32,14 @@ jobs:
 
         run: pip install -r requirements.txt
       - name: Check Python syntax
-        run: python -m py_compile scripts/create_extra_books.py scripts/send_telegram.py
+        run: python -m py_compile scripts/create_extra_books.py scripts/send_telegram.py scripts/validate_books.py
       - name: Generate the two daily coloring books
         run: python scripts/create_extra_books.py
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      - name: Validate generated PDFs and page images
+        run: python scripts/validate_books.py
       - name: Upload the two daily books
         uses: actions/upload-artifact@v4
         with:
