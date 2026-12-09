@@ -31,7 +31,7 @@ def validate_page_image(path, story_page=False):
                 fail(f"{path}: wrong image dimensions {image.size}; expected 1654x2339")
             rgb = image.convert("RGB")
             extrema = rgb.getextrema()
-            if not all(channel[0] == channel[1] for channel in extrema):
+            if not (extrema[0] == extrema[1] == extrema[2]):
                 fail(f"{path}: interior page contains color; expected black-and-white line art")
             colors = rgb.getcolors(maxcolors=3)
             if colors is None or any(color not in ((0, 0, 0), (255, 255, 255)) for _, color in colors):
