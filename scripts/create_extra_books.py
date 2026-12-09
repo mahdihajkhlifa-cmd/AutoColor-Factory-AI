@@ -145,41 +145,81 @@ def save_pdf(path, cover, pages):
     pdf.save()
 
 def make_storybook():
-    # Recurring character descriptions are repeated verbatim in every scene prompt.
+    # Milo and Pip stay visually consistent, but the plot changes every day.
     characters = "Milo is a small curious red fox cub with a white muzzle, white chest, dark paws and a green scarf. Pip is a tiny round yellow songbird with a small orange beak and blue tail feathers."
-    scenes = [
-        ("A New Friend", "Milo the fox cub found a tiny bird beside the forest path. The bird introduced herself as Pip."),
-        ("The Missing Feather", "Pip had lost her favorite blue feather. Milo promised to help her find it before sunset."),
-        ("A Trail of Clues", "They searched beneath fern leaves and beside smooth stones. A blue feather glimmered near the old oak tree."),
-        ("Across the Stream", "The feather rested on the other side of a gentle stream. Milo found stepping stones so they could cross safely."),
-        ("The Windy Hill", "A playful breeze carried the feather up the hill. Pip fluttered after it while Milo followed the winding path."),
-        ("A Kind Helping Hand", "A wise old turtle spotted the feather caught in a low bush and carefully freed it for Pip."),
-        ("Friends Together", "Pip thanked Milo and the turtle. They watched the sky turn gold and shared a happy forest picnic."),
-        ("A Feather to Remember", "Pip tucked the blue feather beside her nest. She and Milo knew that helping a friend made the day special.")
+    story_bank = [
+        ("The Secret of the Star Shell", "a sunny beach and sparkling tide pools", "find a beautiful shell that glows at sunset", "the shell is hidden among many similar shells", "a little crab", "the shell reflects the colors of the evening sky", "they return it to the beach garden and watch the sunset together"),
+        ("The Rainbow Garden", "a cheerful garden after the rain", "discover why the flowers have lost their bright colors", "a thick cloud hides the sunlight", "a gentle butterfly", "tiny drops of water make a rainbow in the sky", "the garden shines with color again"),
+        ("The Bell on the Mountain", "a green mountain with winding paths", "deliver a little silver bell to the mountain festival", "the path divides into three confusing trails", "a friendly mountain goat", "the highest path leads to a wonderful lookout", "everyone rings the bell to begin the festival"),
+        ("The Desert Map", "a warm desert with dunes and date palms", "find the old map's hidden picture", "the wind covers the map's markings with sand", "a patient desert fox", "the map shows a secret oasis shaped like a star", "they celebrate beside the cool oasis"),
+        ("The Snowflake Festival", "a snowy village beneath tall pine trees", "prepare a special decoration for the winter festival", "their paper stars keep blowing away", "a cheerful rabbit", "soft snow makes a perfect place for the decorations", "the village glows with handmade stars"),
+        ("The Firefly Lantern", "a quiet forest meadow at twilight", "help light the path to the woodland picnic", "the old lantern has no candle inside", "a wise hedgehog", "fireflies can make the meadow sparkle naturally", "the friends enjoy a bright and peaceful picnic"),
+        ("The Cloud Castle", "a hilltop overlooking enormous fluffy clouds", "paint a picture of the cloud shapes", "the clouds keep changing before they finish", "a playful lamb", "changing shapes can inspire even more pictures", "they make a big sky gallery for their friends"),
+        ("The Butterfly Parade", "a meadow filled with wildflowers", "find the missing flower crown for the parade", "the crown has been carried away by the breeze", "a busy bee", "the crown is resting safely in a patch of daisies", "the butterflies lead a joyful parade"),
+        ("The Lost Treasure Chest", "a small island with palm trees", "find a wooden chest mentioned in an old seaside rhyme", "the rhyme uses picture clues instead of words", "a gentle tortoise", "the chest holds storybooks and toy treasures", "they share the treasures with the island animals"),
+        ("The Music of the River", "a clear river flowing through a leafy valley", "discover where a lovely tinkling sound comes from", "the sound echoes between the river rocks", "a little otter", "water flowing over smooth stones makes the music", "they make a nature orchestra beside the river"),
+        ("The Autumn Leaf Crown", "an autumn woodland in red and gold", "make a crown for the forest celebration", "they cannot find leaves in the right shapes", "a friendly squirrel", "every leaf has its own beautiful shape", "they create a colorful crown from fallen leaves"),
+        ("The Lighthouse Surprise", "a rocky coast beside a tall lighthouse", "deliver a thank-you card to the lighthouse keeper", "the winding coastal path is full of little turns", "a seaside puffin", "the puffin knows a safe path along the shore", "they watch the lighthouse shine over the sea"),
+        ("The Giant Pumpkin", "a vegetable patch beside a country cottage", "find out which pumpkin will be the garden's biggest", "the biggest pumpkin is hidden behind tall leaves", "a kind garden mouse", "the hidden pumpkin is round and bright orange", "they make a cheerful harvest display"),
+        ("The Crystal Cave", "a magical cave with sparkling crystals", "find the source of a beautiful blue glow", "many crystals sparkle in different colors", "a calm cave salamander", "a cluster of blue crystals reflects a beam of sunlight", "they draw a picture of the sparkling cave"),
+        ("The Arctic Sky", "a snowy Arctic landscape beneath the northern lights", "paint the colors dancing across the night sky", "the colors move before the picture is finished", "a curious Arctic hare", "the lights make flowing ribbons across the sky", "they remember the colors in a special painting"),
+        ("The Dinosaur Footprints", "a prehistoric valley with ferns and tall trees", "follow a trail of enormous footprints", "the footprints cross a muddy patch", "a tiny friendly dinosaur", "the tracks lead to a peaceful dinosaur family", "they wave goodbye and sketch the footprints"),
+        ("The Garden in the Sky", "a make-believe garden floating among soft clouds", "find a place to plant a tiny seed", "the floating garden has no soil", "a cloud bird", "a little basket of rich soil is waiting by a tree", "a new flower opens above the clouds"),
+        ("The Clockwork Village", "a whimsical village filled with friendly moving toys", "help the town clock play its morning tune", "one small gear has rolled beneath a bridge", "a toy rabbit", "the gear is beside the bridge in a patch of clover", "the clock plays a happy tune for the village"),
+        ("The Puddle Planet", "a neighborhood after a gentle rain shower", "find the best puddle for a reflection picture", "ripples keep changing the reflections", "a curious duckling", "still water makes a clear mirror of the sky", "they make pictures of clouds and rooftops"),
+        ("The Island Birdsong", "a tropical island with bright flowers and tall palms", "discover the bird making a beautiful morning song", "many birds are singing at once", "a colorful parrot", "the song comes from a small bird in a flowering tree", "the island birds sing together"),
+        ("The Magic Library", "a cozy library with tall shelves and warm light", "find a book about a faraway forest", "the book has been placed in the wrong section", "a helpful library cat", "a tiny picture clue shows the right shelf", "they read the story together"),
+        ("The Windmill Hill", "a breezy hill with a wooden windmill", "bring a colorful ribbon to decorate the windmill", "the breeze keeps lifting the ribbon", "a young lamb", "the ribbon can be tied safely to the fence nearby", "the windmill turns beside the fluttering ribbon"),
+        ("The Flower Fair", "a village square filled with flower stalls", "choose a flower for the fair's welcome table", "every flower is lovely in a different way", "a gentle bee", "a mixed bouquet can include many kinds of flowers", "they arrange a bright bouquet for everyone"),
+        ("The River Pebble", "a winding river with smooth round stones", "find a pebble with a heart-shaped pattern", "the riverbank has hundreds of stones", "a playful otter", "one smooth pebble has a tiny heart mark", "they leave the pebble by the river as a small treasure"),
+        ("The Moonlit Meadow", "a quiet meadow beneath a starry sky", "find the perfect place to watch the stars", "tall grasses hide the open view", "a sleepy owl", "a small hill gives them a clear view of the sky", "they count constellations until bedtime"),
+        ("The Coral City", "a colorful underwater reef", "find a safe path through the coral garden", "the reef has many winding passages", "a friendly sea turtle", "the turtle knows a wide open passage between the coral", "they admire the reef and promise to keep it clean"),
+        ("The Paper Boat Race", "a gentle stream in a village park", "make a paper boat for a friendly race", "their first boat turns sideways in the water", "a clever frog", "folding the paper evenly helps the boat float straight", "all the boats reach the little bridge together"),
+        ("The Orchard Mystery", "an apple orchard on a sunny morning", "find which tree has the sweetest-smelling blossoms", "all the trees are covered in flowers", "a small robin", "the oldest tree is full of fresh blossoms", "they help gather fallen apples for a shared snack"),
+        ("The Secret Treehouse", "a woodland with a tall old oak tree", "find the hidden ladder to a little treehouse", "fallen leaves cover the first step", "a squirrel", "the ladder is tucked behind a curtain of ivy", "they decorate the treehouse with drawings"),
+        ("The Starlight Kite", "a wide green hill at golden hour", "fly a special star-shaped kite", "the kite needs a steady breeze", "a friendly sheepdog", "the breeze is strongest at the top of the hill", "the kite dances high above the meadow")
     ]
-    cover_art = os.path.join(EXTRA, "story_cover_art.png")
-    cover = os.path.join(EXTRA, "story_cover.png")
+    day_index = date.today().toordinal() % len(story_bank)
+    story_title, setting, goal, challenge, helper, discovery, ending = story_bank[day_index]
+    scenes = [
+        ("A New Adventure", f"Milo and Pip arrived at {setting}. They were excited to {goal}."),
+        ("A Little Problem", f"They made a plan, but soon discovered that {challenge}."),
+        ("A Helpful Friend", f"Just then, they met {helper}, who offered to help them think of a new idea."),
+        ("Looking Carefully", f"The friends explored the place together and noticed small clues all around them."),
+        ("A Bright Idea", f"Working as a team, they discovered that {discovery}."),
+        ("The Happy Moment", f"They followed the clue and finally managed to {goal}."),
+        ("Sharing the Joy", f"They thanked {helper} and told their new friend how they solved the puzzle."),
+        ("A Memory to Keep", f"At the end of the day, {ending}. Milo and Pip were already dreaming of their next adventure.")
+    ]
+    slug = story_title.lower().replace(" ", "_").replace("'", "")
+    cover_art = os.path.join(EXTRA, f"story_{slug}_cover_art.png")
+    cover = os.path.join(EXTRA, f"story_{slug}_cover.png")
     if not os.path.isfile(cover_art):
         generate_art(
-            "Premium portrait children's storybook cover illustration, no text. "
-            "Milo, a small red fox cub with a white muzzle, white chest, dark paws "
-            "and a green scarf, stands beside Pip, a tiny round yellow songbird "
-            "with an orange beak and blue tail feathers. They discover a glowing "
-            "blue feather on a winding forest path at golden sunset. Enchanting "
-            "layered woodland, expressive characters, fireflies, flowers, old oak "
-            "tree, warm cinematic storybook lighting, polished professional "
-            "picture-book art. Keep the upper quarter calm and uncluttered for "
-            "the title; characters clear in the middle. No words, letters, logo "
-            "or watermark.",
+            f"Premium portrait children's storybook cover illustration, no text. "
+            f"{characters} The story is titled {story_title}. Setting: {setting}. "
+            f"Show Milo and Pip together discovering: {goal}. Include delightful "
+            "supporting details, expressive consistent characters, rich harmonious "
+            "colors, warm cinematic storybook lighting, layered depth and polished "
+            "professional picture-book art. Keep the upper quarter calm for the title. "
+            "No words, letters, logos or watermark.",
             cover_art
         )
-    title_cover(cover_art, cover, "MILO AND PIP", "A FOREST COLORING STORY", "A FRIENDSHIP ADVENTURE")
+    title_cover(cover_art, cover, "MILO AND PIP", story_title.upper(), "A BRAND-NEW COLORING ADVENTURE")
     pages = []
     for i, (title, story) in enumerate(scenes, 1):
-        p = os.path.join(EXTRA, f"story_{i:02d}.png")
-        raw = os.path.join(EXTRA, f"story_art_{i:02d}.png")
+        p = os.path.join(EXTRA, f"story_{slug}_{i:02d}.png")
+        raw = os.path.join(EXTRA, f"story_art_{slug}_{i:02d}.png")
         if not os.path.isfile(raw):
-            prompt = f"Portrait children's coloring story illustration in pure black ink line art on white paper. Recurring characters must look consistent: {characters}. Scene: {story} Show the fox and bird clearly with simple woodland environment, bold smooth outlines, large enclosed spaces, no color, no gray, no shading, no words, no letters, no panels, no frames, no border. Leave a broad clean white area near the {'top' if i % 2 else 'bottom'} for story text."
+            prompt = (
+                f"Portrait children's coloring story illustration in pure black ink line art on white paper. "
+                f"Recurring characters must look consistent: {characters}. "
+                f"Story setting: {setting}. Chapter: {title}. Scene: {story} "
+                "Show Milo and Pip clearly with scene details that match the story. "
+                "Bold smooth outlines, large enclosed spaces, simple child-friendly composition. "
+                "No color, no gray, no shading, no words, no letters, no panels, no frames, no border. "
+                f"Leave a broad clean white area near the {'top' if i % 2 else 'bottom'} for story text."
+            )
             generate_art(prompt, raw)
         with Image.open(raw) as im:
             page = ImageOps.fit(im.convert("RGB"), (W, H), method=Image.Resampling.LANCZOS)
@@ -187,7 +227,7 @@ def make_storybook():
         page.save(p, "PNG")
         pages.append(p)
     save_pdf(os.path.join(OUT, "Milo_and_Pips_Forest_Adventure.pdf"), cover, pages)
-    print("STORYBOOK PDF CREATED")
+    print("STORYBOOK PDF CREATED:", story_title)
 
 def make_educational_book():
     # A 30-day topic rotation: one distinct educational theme and cover per day.
