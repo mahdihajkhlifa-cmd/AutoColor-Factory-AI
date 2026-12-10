@@ -45,7 +45,7 @@ jobs:
         with:
           name: AutoColor-Two-Daily-Books
           path: |
-            output/Milo_and_Pips_Forest_Adventure.pdf
+            output/Daily_Story_Coloring_Book.pdf
             output/Daily_Educational_Book.pdf
           if-no-files-found: error
           retention-days: 7
