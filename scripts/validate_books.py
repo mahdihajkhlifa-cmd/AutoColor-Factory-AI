@@ -52,6 +52,27 @@ def main():
         fail(f"Cannot read validation manifest: {exc}")
 
     errors = []
+    # Verify the educational book belongs to one of the ten approved series.
+    metadata_path = os.path.join("output", "extra_books", "educational_book_metadata.json")
+    approved_series = {
+        "Cute Animals", "Dinosaurs", "Cars and Vehicles",
+        "Unicorns and Magical Creatures", "Mermaids", "Ocean Animals",
+        "Princesses and Fairies", "Space and Planets", "Farm Animals",
+        "Butterflies and Flowers",
+    }
+    try:
+        with open(metadata_path, "r", encoding="utf-8") as handle:
+            educational_meta = json.load(handle)
+        if educational_meta.get("series") not in approved_series:
+            errors.append("Educational book does not use one of the ten approved series")
+        meta_items = educational_meta.get("items")
+        if not isinstance(meta_items, list) or not 5 <= len(meta_items) <= 12:
+            errors.append("Educational book must contain 5 to 12 named single-subject pages")
+        elif len(set(meta_items)) != len(meta_items):
+            errors.append("Educational book contains duplicate page subjects")
+    except Exception as exc:
+        errors.append(f"Cannot validate educational series metadata: {exc}")
+
     for pdf_name in BOOKS:
         pdf_path = os.path.join(OUT, pdf_name)
         if not os.path.isfile(pdf_path):
@@ -67,6 +88,10 @@ def main():
             continue
 
         is_story = pdf_name == "Daily_Story_Coloring_Book.pdf"
+        if not is_story:
+            if isinstance(educational_meta.get("items"), list) and len(page_paths) != len(educational_meta["items"]):
+                errors.append(f"{pdf_name}: page count does not match the educational subject list")
+                continue
         if is_story and len(page_paths) != 8:
             errors.append(f"{pdf_name}: expected exactly 8 story interiors, found {len(page_paths)}")
             continue
