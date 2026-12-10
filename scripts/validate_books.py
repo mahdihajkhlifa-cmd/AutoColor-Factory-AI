@@ -54,6 +54,7 @@ def main():
     errors = []
     # Verify the educational book belongs to one of the ten approved series.
     metadata_path = os.path.join("output", "extra_books", "educational_book_metadata.json")
+    educational_meta = {}
     approved_series = {
         "Cute Animals", "Dinosaurs", "Cars and Vehicles",
         "Unicorns and Magical Creatures", "Mermaids", "Ocean Animals",
