@@ -8,7 +8,7 @@ from pypdf import PdfReader
 OUT = "output"
 MANIFEST = os.path.join(OUT, "book_validation_manifest.json")
 BOOKS = (
-    "Milo_and_Pips_Forest_Adventure.pdf",
+    "Daily_Story_Coloring_Book.pdf",
     "Daily_Educational_Book.pdf",
 )
 EXPECTED_A4 = (595.0, 842.0)
@@ -66,7 +66,10 @@ def main():
             errors.append(f"Manifest has no interior pages for {pdf_name}")
             continue
 
-        is_story = pdf_name.startswith("Milo_")
+        is_story = pdf_name == "Daily_Story_Coloring_Book.pdf"
+        if is_story and len(page_paths) != 8:
+            errors.append(f"{pdf_name}: expected exactly 8 story interiors, found {len(page_paths)}")
+            continue
         try:
             for relative_path in page_paths:
                 image_path = os.path.normpath(os.path.join(OUT, relative_path))
