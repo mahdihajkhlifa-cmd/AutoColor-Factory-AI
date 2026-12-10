@@ -519,12 +519,39 @@ def make_educational_book():
         "Time and Clocks|Clock;Hourglass;Calendar;Sundial;Watch;Stopwatch",
         "Underwater Explorers|Diving Mask;Flippers;Air Tank;Submarine;Underwater Camera;Research Boat"
     ]
-    topic_bank = []
+    # Official ten-series catalogue. Each series contains rotating subtopics;
+    # the same interior page template is used for every series.
+    rows.extend([
+        "Unicorns and Dragons|Unicorn;Friendly Dragon;Baby Dragon;Pegasus;Fairy Horse;Dragon Egg",
+        "Magical Forest|Enchanted Tree;Mushroom House;Magic Wand;Fairy Door;Moonlit Pond;Glowing Crystal",
+        "Mythical Creatures|Unicorn;Pegasus;Phoenix;Griffin;Friendly Dragon;Sea Serpent",
+        "Mermaid Kingdom|Mermaid;Mermaid Palace;Seahorse;Sea Crown;Pearl Shell;Dolphin Friend",
+        "Underwater Friends|Mermaid;Sea Turtle;Octopus;Clownfish;Jellyfish;Seahorse",
+        "Princesses and Fairies|Princess;Fairy;Royal Crown;Magic Wand;Fairy Garden;Glass Slipper",
+        "Royal Kingdom|Princess Castle;Royal Carriage;Throne;Crown;Royal Garden;Ballroom"
+    ])
+    topic_bank = {}
     for row in rows:
         topic, values = row.split("|", 1)
-        topic_bank.append((topic, [v.strip() for v in values.split(";") if v.strip()]))
+        topic_bank[topic] = [v.strip() for v in values.split(";") if v.strip()]
 
-    topic, items = topic_bank[date.today().toordinal() % len(topic_bank)]
+    series = [
+        ("Cute Animals", ["Pet Friends", "Forest Animals", "Safari Animals", "Farm Animals", "Polar Animals", "Desert Life", "Birds of the World", "Amazing Insects", "Animal Babies", "Nocturnal Animals", "Australian Wildlife", "Asian Wildlife"]),
+        ("Dinosaurs", ["Dinosaurs", "Ancient Creatures", "Fossils", "Animal Tracks"]),
+        ("Cars and Vehicles", ["Road Vehicles", "Construction Machines", "Emergency Vehicles", "Airplanes", "Trains", "Ships and Boats", "Rockets"]),
+        ("Unicorns and Magical Creatures", ["Unicorns and Dragons", "Magical Forest", "Mythical Creatures"]),
+        ("Mermaids", ["Mermaid Kingdom", "Underwater Friends", "Underwater Explorers"]),
+        ("Ocean Animals", ["Ocean Life", "Coral Reef", "Sharks and Rays", "Seashore Treasures", "Pond Life"]),
+        ("Princesses and Fairies", ["Princesses and Fairies", "Royal Kingdom", "Castles"]),
+        ("Space and Planets", ["Planets", "Space Exploration", "Stars and Galaxies", "Moon Discoveries", "Rockets"]),
+        ("Farm Animals", ["Farm Animals", "Farm Crops", "Farm Tools"]),
+        ("Butterflies and Flowers", ["Butterflies", "Garden Flowers", "Bees and Pollination", "Butterfly Life Cycle", "Gardening"])
+    ]
+    day_index = date.today().toordinal()
+    series_name, topic_options = series[day_index % len(series)]
+    topic_name = topic_options[(day_index // len(series)) % len(topic_options)]
+    topic = topic_name
+    items = topic_bank[topic_name]
     slug = topic.lower().replace(" ", "_").replace("&", "and").replace(",", "").replace("'", "")
     cover_art = os.path.join(EXTRA, f"edu_{slug}_cover_art.png")
     cover = os.path.join(EXTRA, f"edu_{slug}_cover.png")
@@ -571,7 +598,16 @@ def make_educational_book():
 
     save_pdf(os.path.join(OUT, "Daily_Educational_Book.pdf"), cover, pages)
     record_validation_manifest("Daily_Educational_Book.pdf", pages)
-    print(f"EDUCATIONAL PDF CREATED: {topic} ({len(pages)} single-object pages)")
+    metadata_path = os.path.join(EXTRA, "educational_book_metadata.json")
+    with open(metadata_path, "w", encoding="utf-8") as handle:
+        json.dump({
+            "date": date.today().isoformat(),
+            "series": series_name,
+            "topic": topic,
+            "items": items,
+            "interior_style": "one centered black-and-white line-art subject per page; solid black title above"
+        }, handle, ensure_ascii=False, indent=2)
+    print(f"EDUCATIONAL PDF CREATED: series={series_name}; topic={topic} ({len(pages)} single-object pages)")
 
 def main():
     make_storybook()
