@@ -12,7 +12,9 @@ from reportlab.lib.utils import ImageReader
 ACCOUNT_ID = os.environ.get("CLOUDFLARE_ACCOUNT_ID")
 API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN")
 MODEL = "@cf/black-forest-labs/flux-1-schnell"
+STORY_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 API_URL = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/run/{MODEL}"
+STORY_API_URL = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/run/{STORY_MODEL}"
 OUT = "output"
 EXTRA = os.path.join(OUT, "extra_books")
 os.makedirs(EXTRA, exist_ok=True)
@@ -61,20 +63,21 @@ def wrap_lines(draw, text, fnt, max_width):
 
 def add_story_text(image, text, page_no):
     draw = ImageDraw.Draw(image)
-    fnt = font(43)
     max_width = W - 220
-    lines = wrap_lines(draw, text, fnt, max_width)
-    line_h = 58
-    block_h = len(lines) * line_h + 48
-
-    # Reserve a clean white caption area across the bottom of every story page.
-    # This removes any generated illustration marks behind the story text.
+    size = 43
+    lines = []
+    while size >= 30:
+        fnt = font(size)
+        lines = wrap_lines(draw, text, fnt, max_width)
+        line_h = size + 15
+        block_h = len(lines) * line_h + 36
+        if len(lines) <= 6 and block_h <= 480:
+            break
+        size -= 2
     reserved_top = H - 600
     reserved_bottom = H - 65
     draw.rectangle((70, reserved_top, W - 70, reserved_bottom), fill="white")
-    y = reserved_top + max(20, (reserved_bottom - reserved_top - block_h) // 2)
-
-    # Place the caption directly on white paper, with no box, panel, or border.
+    y = reserved_top + max(18, (reserved_bottom - reserved_top - block_h) // 2)
     for i, line in enumerate(lines):
         draw.text((W // 2, y + i * line_h), line, font=fnt, fill="black", anchor="ma")
     return image
@@ -147,6 +150,36 @@ def title_cover(art_path, output_path, title, subtitle, ribbon):
     )
     cover.convert("RGB").save(output_path, "PNG")
 
+
+def story_title_cover(art_path, output_path, title):
+    with Image.open(art_path) as source:
+        cover = ImageOps.fit(source.convert("RGB"), (W, H), method=Image.Resampling.LANCZOS).convert("RGBA")
+    overlay = Image.new("RGBA", cover.size, (0, 0, 0, 0))
+    od = ImageDraw.Draw(overlay)
+    od.rounded_rectangle((58, 58, W - 58, 610), radius=64,
+                         fill=(255, 255, 255, 246), outline=(255, 255, 255, 255), width=8)
+    cover = Image.alpha_composite(cover, overlay)
+    draw = ImageDraw.Draw(cover)
+    draw.text((W // 2, 105), "AN ORIGINAL COLORING STORY",
+              font=font(38, True), fill="#28617A", anchor="mt")
+    title_font = font(112, True)
+    title_lines = wrap_lines(draw, title, title_font, W - 220)
+    while (len(title_lines) > 3 or len(title_lines) * (title_font.size + 24) > 390) and title_font.size > 66:
+        title_font = font(title_font.size - 4, True)
+        title_lines = wrap_lines(draw, title, title_font, W - 220)
+    line_h = title_font.size + 24
+    total_h = len(title_lines) * line_h
+    y = 190 + max(0, (360 - total_h) // 2)
+    for line in title_lines:
+        draw.text((W // 2, y), line, font=title_font, fill="#173F63",
+                  stroke_width=2, stroke_fill="white", anchor="mt")
+        y += line_h
+    draw.rounded_rectangle((390, H - 205, W - 390, H - 105), radius=42,
+                           fill="#FFF0B8", outline="white", width=6)
+    draw.text((W // 2, H - 188), "A STORY TO COLOR", font=font(42, True),
+              fill="#28536B", anchor="mt")
+    cover.convert("RGB").save(output_path, "PNG")
+
 def save_pdf(path, cover, pages):
     pdf = canvas.Canvas(path, pagesize=A4)
     w, h = A4
@@ -168,103 +201,219 @@ def record_validation_manifest(book_name, pages):
         json.dump(manifest, handle, indent=2)
 
 
+
+def _story_response_json(payload):
+    result = payload.get("result", {}) if isinstance(payload, dict) else {}
+    response = result.get("response")
+    if not response and result.get("choices"):
+        response = result["choices"][0].get("message", {}).get("content")
+    if not isinstance(response, str) or not response.strip():
+        raise RuntimeError("Story model returned no text")
+    cleaned = response.strip()
+    fence = chr(96) * 3
+    if cleaned.startswith(fence):
+        cleaned = cleaned.split("\n", 1)[-1]
+        if cleaned.endswith(fence):
+            cleaned = cleaned[:-3]
+    start, end = cleaned.find("{"), cleaned.rfind("}")
+    if start < 0 or end <= start:
+        raise RuntimeError("Story model did not return a JSON object")
+    return json.loads(cleaned[start:end + 1])
+
+
+def _validate_story(story, previous_names):
+    for key in ("title", "synopsis", "setting"):
+        if not isinstance(story.get(key), str) or not story[key].strip():
+            raise RuntimeError("Generated story is missing " + key)
+    if len(story["title"]) > 70:
+        raise RuntimeError("Story title is too long")
+    characters = story.get("characters")
+    if not isinstance(characters, list) or not 2 <= len(characters) <= 3:
+        raise RuntimeError("A story must have 2 or 3 new main characters")
+    names = []
+    for character in characters:
+        for key in ("name", "species", "appearance", "outfit", "personality"):
+            if not isinstance(character.get(key), str) or not character[key].strip():
+                raise RuntimeError("Character is missing " + key)
+        names.append(character["name"].strip().casefold())
+    if len(set(names)) != len(names) or any(name in previous_names for name in names):
+        raise RuntimeError("A recent character name was reused")
+    if any(name in {"milo", "pip"} for name in names):
+        raise RuntimeError("The retired Milo and Pip cast must not be reused")
+    scenes = story.get("scenes")
+    if not isinstance(scenes, list) or len(scenes) != 8:
+        raise RuntimeError("The story must contain exactly 8 scenes")
+    for index, scene in enumerate(scenes, 1):
+        for key in ("heading", "text", "illustration"):
+            if not isinstance(scene.get(key), str) or not scene[key].strip():
+                raise RuntimeError("Scene " + str(index) + " is missing " + key)
+        count = len(scene["text"].split())
+        if not 12 <= count <= 38:
+            raise RuntimeError("Scene caption word count must be 12 to 38")
+    return story
+
+
+def generate_new_story(history):
+    recent = history[-30:]
+    previous_names = {
+        name.casefold()
+        for item in recent
+        for name in item.get("character_names", [])
+        if isinstance(name, str)
+    }
+    avoid = [
+        {"title": item.get("title", ""), "synopsis": item.get("synopsis", ""),
+         "characters": item.get("character_names", [])}
+        for item in recent
+    ]
+    request_data = {
+        "task": "Write one entirely original English picture-book coloring story and silently proofread it before returning JSON.",
+        "audience": "Children ages 4 to 8. Natural, correct, simple English, short sentences, warm and engaging.",
+        "rules": [
+            "Invent a fresh plot with a clear beginning, middle and satisfying ending.",
+            "Invent 2 or 3 new main characters. Never use Milo or Pip and never reuse recent character names.",
+            "Prefer a different species mix, setting, personalities, outfits, problem and solution from recent books.",
+            "Keep every character's appearance, colors, outfit and defining features identical on all pages.",
+            "Do not use a repeated find-a-clue plot or generic filler. Every scene must move the story forward.",
+            "Write exactly 8 scenes with varied, natural headings, not a fixed scene-heading template.",
+            "Each scene caption must be 12 to 38 words, grammatically correct, and match its illustration.",
+            "Keep the story gentle and age-appropriate. Check spelling, grammar, punctuation and continuity."
+        ],
+        "avoid_recent_books": avoid,
+        "schema": {
+            "title": "Distinctive title, no more than 7 words",
+            "synopsis": "One or two sentence summary",
+            "setting": "Visual setting",
+            "characters": [
+                {"name": "Name", "species": "Species", "appearance": "Physical appearance and colors",
+                 "outfit": "Clothing or accessories", "personality": "Short personality"}
+            ],
+            "scenes": [
+                {"heading": "Scene heading", "text": "12 to 38 polished words",
+                 "illustration": "Detailed visual description of the exact action"}
+            ]
+        },
+        "format": "Return only a valid JSON object. Include exactly 8 scenes."
+    }
+    response = requests.post(
+        STORY_API_URL,
+        headers={"Authorization": "Bearer " + API_TOKEN, "Content-Type": "application/json"},
+        json={
+            "messages": [
+                {"role": "system", "content": "You are an award-winning children's picture-book author and meticulous English editor. Return the requested JSON only."},
+                {"role": "user", "content": json.dumps(request_data, ensure_ascii=False)}
+            ],
+            "max_tokens": 2400, "temperature": 0.9, "top_p": 0.9,
+            "frequency_penalty": 0.45, "presence_penalty": 0.35
+        },
+        timeout=180
+    )
+    if response.status_code == 429:
+        raise RuntimeError("Cloudflare story model HTTP 429 rate limit. Stop and try later.")
+    if not response.ok:
+        raise RuntimeError("Cloudflare story model HTTP " + str(response.status_code) + ": " + response.text[:1500])
+    payload = response.json()
+    if not payload.get("success", True):
+        raise RuntimeError("Cloudflare story model failed: " + str(payload.get("errors")))
+    return _validate_story(_story_response_json(payload), previous_names)
+
+
+def load_or_create_daily_story():
+    history_path = os.path.join(EXTRA, "story_history.json")
+    daily_path = os.path.join(EXTRA, "daily_story.json")
+    try:
+        with open(history_path, "r", encoding="utf-8") as handle:
+            history = json.load(handle)
+        if not isinstance(history, list):
+            history = []
+    except (FileNotFoundError, json.JSONDecodeError):
+        history = []
+    today = date.today().isoformat()
+    try:
+        with open(daily_path, "r", encoding="utf-8") as handle:
+            saved = json.load(handle)
+        if saved.get("date") == today:
+            return saved["story"]
+    except (FileNotFoundError, json.JSONDecodeError, KeyError, TypeError):
+        pass
+    story = generate_new_story(history)
+    history.append({
+        "date": today,
+        "title": story["title"],
+        "synopsis": story["synopsis"],
+        "character_names": [item["name"] for item in story["characters"]]
+    })
+    history = history[-100:]
+    with open(history_path, "w", encoding="utf-8") as handle:
+        json.dump(history, handle, ensure_ascii=False, indent=2)
+    with open(daily_path, "w", encoding="utf-8") as handle:
+        json.dump({"date": today, "story": story}, handle, ensure_ascii=False, indent=2)
+    return story
+
+
 def make_storybook():
-    # Milo and Pip stay visually consistent, but the plot changes every day.
-    characters = "Milo is a small curious red fox cub with a white muzzle, white chest, dark paws and a green scarf. Pip is a tiny round yellow songbird with a small orange beak and blue tail feathers."
-    story_bank = [
-        ("The Secret of the Star Shell", "a sunny beach and sparkling tide pools", "find a beautiful shell that glows at sunset", "the shell is hidden among many similar shells", "a little crab", "the shell reflects the colors of the evening sky", "they return it to the beach garden and watch the sunset together"),
-        ("The Rainbow Garden", "a cheerful garden after the rain", "discover why the flowers have lost their bright colors", "a thick cloud hides the sunlight", "a gentle butterfly", "tiny drops of water make a rainbow in the sky", "the garden shines with color again"),
-        ("The Bell on the Mountain", "a green mountain with winding paths", "deliver a little silver bell to the mountain festival", "the path divides into three confusing trails", "a friendly mountain goat", "the highest path leads to a wonderful lookout", "everyone rings the bell to begin the festival"),
-        ("The Desert Map", "a warm desert with dunes and date palms", "find the old map's hidden picture", "the wind covers the map's markings with sand", "a patient desert fox", "the map shows a secret oasis shaped like a star", "they celebrate beside the cool oasis"),
-        ("The Snowflake Festival", "a snowy village beneath tall pine trees", "prepare a special decoration for the winter festival", "their paper stars keep blowing away", "a cheerful rabbit", "soft snow makes a perfect place for the decorations", "the village glows with handmade stars"),
-        ("The Firefly Lantern", "a quiet forest meadow at twilight", "help light the path to the woodland picnic", "the old lantern has no candle inside", "a wise hedgehog", "fireflies can make the meadow sparkle naturally", "the friends enjoy a bright and peaceful picnic"),
-        ("The Cloud Castle", "a hilltop overlooking enormous fluffy clouds", "paint a picture of the cloud shapes", "the clouds keep changing before they finish", "a playful lamb", "changing shapes can inspire even more pictures", "they make a big sky gallery for their friends"),
-        ("The Butterfly Parade", "a meadow filled with wildflowers", "find the missing flower crown for the parade", "the crown has been carried away by the breeze", "a busy bee", "the crown is resting safely in a patch of daisies", "the butterflies lead a joyful parade"),
-        ("The Lost Treasure Chest", "a small island with palm trees", "find a wooden chest mentioned in an old seaside rhyme", "the rhyme uses picture clues instead of words", "a gentle tortoise", "the chest holds storybooks and toy treasures", "they share the treasures with the island animals"),
-        ("The Music of the River", "a clear river flowing through a leafy valley", "discover where a lovely tinkling sound comes from", "the sound echoes between the river rocks", "a little otter", "water flowing over smooth stones makes the music", "they make a nature orchestra beside the river"),
-        ("The Autumn Leaf Crown", "an autumn woodland in red and gold", "make a crown for the forest celebration", "they cannot find leaves in the right shapes", "a friendly squirrel", "every leaf has its own beautiful shape", "they create a colorful crown from fallen leaves"),
-        ("The Lighthouse Surprise", "a rocky coast beside a tall lighthouse", "deliver a thank-you card to the lighthouse keeper", "the winding coastal path is full of little turns", "a seaside puffin", "the puffin knows a safe path along the shore", "they watch the lighthouse shine over the sea"),
-        ("The Giant Pumpkin", "a vegetable patch beside a country cottage", "find out which pumpkin will be the garden's biggest", "the biggest pumpkin is hidden behind tall leaves", "a kind garden mouse", "the hidden pumpkin is round and bright orange", "they make a cheerful harvest display"),
-        ("The Crystal Cave", "a magical cave with sparkling crystals", "find the source of a beautiful blue glow", "many crystals sparkle in different colors", "a calm cave salamander", "a cluster of blue crystals reflects a beam of sunlight", "they draw a picture of the sparkling cave"),
-        ("The Arctic Sky", "a snowy Arctic landscape beneath the northern lights", "paint the colors dancing across the night sky", "the colors move before the picture is finished", "a curious Arctic hare", "the lights make flowing ribbons across the sky", "they remember the colors in a special painting"),
-        ("The Dinosaur Footprints", "a prehistoric valley with ferns and tall trees", "follow a trail of enormous footprints", "the footprints cross a muddy patch", "a tiny friendly dinosaur", "the tracks lead to a peaceful dinosaur family", "they wave goodbye and sketch the footprints"),
-        ("The Garden in the Sky", "a make-believe garden floating among soft clouds", "find a place to plant a tiny seed", "the floating garden has no soil", "a cloud bird", "a little basket of rich soil is waiting by a tree", "a new flower opens above the clouds"),
-        ("The Clockwork Village", "a whimsical village filled with friendly moving toys", "help the town clock play its morning tune", "one small gear has rolled beneath a bridge", "a toy rabbit", "the gear is beside the bridge in a patch of clover", "the clock plays a happy tune for the village"),
-        ("The Puddle Planet", "a neighborhood after a gentle rain shower", "find the best puddle for a reflection picture", "ripples keep changing the reflections", "a curious duckling", "still water makes a clear mirror of the sky", "they make pictures of clouds and rooftops"),
-        ("The Island Birdsong", "a tropical island with bright flowers and tall palms", "discover the bird making a beautiful morning song", "many birds are singing at once", "a colorful parrot", "the song comes from a small bird in a flowering tree", "the island birds sing together"),
-        ("The Magic Library", "a cozy library with tall shelves and warm light", "find a book about a faraway forest", "the book has been placed in the wrong section", "a helpful library cat", "a tiny picture clue shows the right shelf", "they read the story together"),
-        ("The Windmill Hill", "a breezy hill with a wooden windmill", "bring a colorful ribbon to decorate the windmill", "the breeze keeps lifting the ribbon", "a young lamb", "the ribbon can be tied safely to the fence nearby", "the windmill turns beside the fluttering ribbon"),
-        ("The Flower Fair", "a village square filled with flower stalls", "choose a flower for the fair's welcome table", "every flower is lovely in a different way", "a gentle bee", "a mixed bouquet can include many kinds of flowers", "they arrange a bright bouquet for everyone"),
-        ("The River Pebble", "a winding river with smooth round stones", "find a pebble with a heart-shaped pattern", "the riverbank has hundreds of stones", "a playful otter", "one smooth pebble has a tiny heart mark", "they leave the pebble by the river as a small treasure"),
-        ("The Moonlit Meadow", "a quiet meadow beneath a starry sky", "find the perfect place to watch the stars", "tall grasses hide the open view", "a sleepy owl", "a small hill gives them a clear view of the sky", "they count constellations until bedtime"),
-        ("The Coral City", "a colorful underwater reef", "find a safe path through the coral garden", "the reef has many winding passages", "a friendly sea turtle", "the turtle knows a wide open passage between the coral", "they admire the reef and promise to keep it clean"),
-        ("The Paper Boat Race", "a gentle stream in a village park", "make a paper boat for a friendly race", "their first boat turns sideways in the water", "a clever frog", "folding the paper evenly helps the boat float straight", "all the boats reach the little bridge together"),
-        ("The Orchard Mystery", "an apple orchard on a sunny morning", "find which tree has the sweetest-smelling blossoms", "all the trees are covered in flowers", "a small robin", "the oldest tree is full of fresh blossoms", "they help gather fallen apples for a shared snack"),
-        ("The Secret Treehouse", "a woodland with a tall old oak tree", "find the hidden ladder to a little treehouse", "fallen leaves cover the first step", "a squirrel", "the ladder is tucked behind a curtain of ivy", "they decorate the treehouse with drawings"),
-        ("The Starlight Kite", "a wide green hill at golden hour", "fly a special star-shaped kite", "the kite needs a steady breeze", "a friendly sheepdog", "the breeze is strongest at the top of the hill", "the kite dances high above the meadow")
-    ]
-    day_index = date.today().toordinal() % len(story_bank)
-    story_title, setting, goal, challenge, helper, discovery, ending = story_bank[day_index]
-    scenes = [
-        ("A New Adventure", f"Milo and Pip arrived at {setting}. They were excited to {goal}."),
-        ("A Little Problem", f"They made a plan, but soon discovered that {challenge}."),
-        ("A Helpful Friend", f"Just then, they met {helper}, who offered to help them think of a new idea."),
-        ("Looking Carefully", f"The friends explored the place together and noticed small clues all around them."),
-        ("A Bright Idea", f"Working as a team, they discovered that {discovery}."),
-        ("The Happy Moment", f"They followed the clue and finally managed to {goal}."),
-        ("Sharing the Joy", f"They thanked {helper} and told their new friend how they solved the puzzle."),
-        ("A Memory to Keep", f"At the end of the day, {ending}. Milo and Pip were already dreaming of their next adventure.")
-    ]
+    story = load_or_create_daily_story()
+    story_title = story["title"]
+    characters = "; ".join(
+        f'{item["name"]}: {item["species"]}; {item["appearance"]}; outfit: {item["outfit"]}; personality: {item["personality"]}'
+        for item in story["characters"]
+    )
+    setting = story["setting"]
     slug = story_title.lower().replace(" ", "_").replace("'", "")
     cover_art = os.path.join(EXTRA, f"story_{slug}_cover_art.png")
     cover = os.path.join(EXTRA, f"story_{slug}_cover.png")
+
     if not os.path.isfile(cover_art):
         generate_art(
-            f"Premium portrait children's storybook cover illustration, no text. "
-            f"{characters} The story is titled {story_title}. Setting: {setting}. "
-            f"Show Milo and Pip together discovering: {goal}. Include delightful "
-            "supporting details, expressive consistent characters, rich harmonious "
-            "colors, warm cinematic storybook lighting, layered depth and polished "
-            "professional picture-book art. Keep the upper quarter calm for the title. "
-            "No words, letters, logos or watermark.",
+            f"Premium portrait children's picture-book cover illustration, no text. "
+            f"Story title concept: {story_title}. Original cast: {characters}. "
+            f"Setting: {setting}. Story summary: {story['synopsis']}. "
+            "Show the main characters in one joyful, memorable story moment. "
+            "Beautiful expressive character design, rich harmonious colors, warm cinematic "
+            "storybook lighting, layered depth, polished professional retail picture-book art. "
+            "Keep the upper quarter visually calm for the real title to be typeset later. "
+            "No words, letters, logos, title lettering, or watermark.",
             cover_art
         )
-    title_cover(cover_art, cover, "", story_title.upper(), "A BRAND-NEW COLORING ADVENTURE")
+    story_title_cover(cover_art, cover, story_title)
+
     pages = []
-    for i, (title, story) in enumerate(scenes, 1):
-        p = os.path.join(EXTRA, f"story_{slug}_{i:02d}.png")
-        raw = os.path.join(EXTRA, f"story_art_{slug}_{i:02d}.png")
-        if not os.path.isfile(raw):
+    for i, scene in enumerate(story["scenes"], 1):
+        page_path = os.path.join(EXTRA, f"story_{slug}_{i:02d}.png")
+        raw_path = os.path.join(EXTRA, f"story_art_{slug}_{i:02d}.png")
+        if not os.path.isfile(raw_path):
             prompt = (
-                f"Portrait children's story coloring-book page, subject: Milo and Pip in this story scene. "
-                f"Scene: {story}. Setting: {setting}. Chapter: {title}. "
-                f"Recurring character designs must remain identical on every page: {characters}. "
-                "Single centered illustration, simple clean minimal vector-style composition, full-page balanced margins. "
-                "Pure black-and-white line art only on a pure white background, thick bold smooth black outlines, high contrast, "
-                "large open enclosed spaces that are easy for children ages 4-8 to color. "
-                "No shading, no gray tones, no color, no color fill, no gradients, no generated text, no letters, "
-                "no panels, no boxes, no frames, no borders, no watermark. "
-                "Reserve the entire bottom 25 percent of the page as completely empty pure white space for a short story caption "
-                "to be added later: absolutely no characters, objects, scenery, lines, marks or shading in that area. "
-                "Keep the complete illustration centered in the upper 75 percent, with nothing cropped. "
-                "Crisp high-resolution print-ready portrait coloring page, suitable for 300-DPI printing."
+                "Portrait children's story coloring-book page. "
+                f"Exact scene action: {scene['illustration']}. "
+                f"Story context: {scene['text']}. Setting: {setting}. "
+                f"All recurring characters, with identical designs on every page: {characters}. "
+                "Show only the characters needed for this scene, acting naturally and clearly. "
+                "The image must match the caption and story continuity exactly. "
+                "Single centered illustration, polished simple vector-style composition, balanced margins. "
+                "Pure black-and-white line art on a pure white background, thick bold smooth outlines, "
+                "high contrast, large open enclosed spaces easy for children ages 4–8 to color. "
+                "No shading, gray tones, color, gradients, generated text, letters, panels, boxes, "
+                "frames, borders, or watermark. "
+                "Reserve the entire bottom 25 percent as completely empty pure white space for the caption: "
+                "no characters, objects, scenery, lines, or marks there. Keep the illustration in the upper 75 percent, "
+                "with complete figures and no accidental cropping. Print-ready portrait coloring page."
             )
-            generate_art(prompt, raw)
-        with Image.open(raw) as im:
+            generate_art(prompt, raw_path)
+        with Image.open(raw_path) as im:
             page = ImageOps.fit(im.convert("RGB"), (W, H), method=Image.Resampling.LANCZOS)
-        # Force every story interior to clean black-and-white printable line art,
-        # even if the image model accidentally adds colored fills.
         gray = ImageOps.autocontrast(ImageOps.grayscale(page))
         page = gray.point(lambda px: 0 if px < 185 else 255, mode="1").convert("RGB")
-        add_story_text(page, story, i)
-        # Re-binarize after adding the caption so anti-aliased font edges
-        # cannot introduce gray pixels into strict two-tone interior pages.
+        add_story_text(page, scene["text"], i)
         page = ImageOps.grayscale(page).point(lambda px: 0 if px < 200 else 255, mode="1").convert("RGB")
-        page.save(p, "PNG")
-        pages.append(p)
-    save_pdf(os.path.join(OUT, "Milo_and_Pips_Forest_Adventure.pdf"), cover, pages)
-    record_validation_manifest("Milo_and_Pips_Forest_Adventure.pdf", pages)
-    print("STORYBOOK PDF CREATED:", story_title)
+        page.save(page_path, "PNG")
+        pages.append(page_path)
+
+    pdf_name = "Daily_Story_Coloring_Book.pdf"
+    save_pdf(os.path.join(OUT, pdf_name), cover, pages)
+    record_validation_manifest(pdf_name, pages)
+    print(f"STORYBOOK PDF CREATED: {story_title} — {len(pages)} scenes; cast: {', '.join(c['name'] for c in story['characters'])}")
+
+
 
 def make_educational_book():
     # 100 distinct themes; each page features one named object only.
