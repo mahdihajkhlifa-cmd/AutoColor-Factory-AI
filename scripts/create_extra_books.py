@@ -557,13 +557,13 @@ def make_educational_book():
     cover = os.path.join(EXTRA, f"edu_{slug}_cover.png")
     if not os.path.isfile(cover_art):
         generate_art(
-            f"Premium portrait children's educational coloring book cover about {topic}. "
+            f"Premium portrait children's educational coloring book cover for the {series_name} series, featuring {topic}. "
             "Make this theme unmistakable with a polished, joyful, age-appropriate "
             "illustration, rich harmonious colors, layered composition and professional "
             "retail design. No words, letters, labels, logos or watermark."
             , cover_art
         )
-    title_cover(cover_art, cover, topic.upper(), "A COLORING DISCOVERY BOOK", "LEARN • COLOR • DISCOVER")
+    title_cover(cover_art, cover, series_name.upper(), topic, "LEARN • COLOR • DISCOVER")
 
     pages = []
     for i, item in enumerate(items, 1):
