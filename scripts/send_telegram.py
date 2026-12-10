@@ -6,7 +6,7 @@ CHAT_ID = os.environ.get("TELEGRAM_CHAT_ID", "").strip()
 API = f"https://api.telegram.org/bot{TOKEN}" if TOKEN else ""
 
 FILES = [
-    ("output/Milo_and_Pips_Forest_Adventure.pdf", "Book 1 of 2: Daily English Coloring Story"),
+    ("output/Daily_Story_Coloring_Book.pdf", "Book 1 of 2: Original Daily Coloring Story"),
     ("output/Daily_Educational_Book.pdf", "Book 2 of 2: Daily Educational Coloring Book"),
 ]
 
