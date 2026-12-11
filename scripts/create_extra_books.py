@@ -203,23 +203,68 @@ def record_validation_manifest(book_name, pages):
 
 
 def _story_response_json(payload):
+    """Extract and parse model JSON, tolerating common formatting mistakes."""
     result = payload.get("result", {}) if isinstance(payload, dict) else {}
     response = result.get("response")
     if not response and result.get("choices"):
         response = result["choices"][0].get("message", {}).get("content")
     if not isinstance(response, str) or not response.strip():
         raise RuntimeError("Story model returned no text")
-    cleaned = response.strip()
+
+    cleaned = response.strip().replace("\u201c", '"').replace("\u201d", '"')
     fence = chr(96) * 3
     if cleaned.startswith(fence):
         cleaned = cleaned.split("\n", 1)[-1]
         if cleaned.endswith(fence):
-            cleaned = cleaned[:-3]
-    start, end = cleaned.find("{"), cleaned.rfind("}")
-    if start < 0 or end <= start:
-        raise RuntimeError("Story model did not return a JSON object")
-    return json.loads(cleaned[start:end + 1])
+            cleaned = cleaned[:-3].strip()
 
+    start = cleaned.find("{")
+    if start < 0:
+        raise RuntimeError("Story model did not return a JSON object")
+
+    # Find the matching closing brace without being confused by braces in strings.
+    depth = 0
+    in_string = False
+    escaped = False
+    end = -1
+    for index in range(start, len(cleaned)):
+        char = cleaned[index]
+        if in_string:
+            if escaped:
+                escaped = False
+            elif char == "\\":
+                escaped = True
+            elif char == '"':
+                in_string = False
+            continue
+        if char == '"':
+            in_string = True
+        elif char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                end = index
+                break
+    if end < 0:
+        raise RuntimeError("Story model returned incomplete JSON")
+
+    candidate = cleaned[start:end + 1]
+    try:
+        return json.loads(candidate)
+    except json.JSONDecodeError:
+        # Repair only unambiguous JSON formatting errors; validate the story afterward.
+        import re
+        repaired = candidate.replace("\u2018", "'").replace("\u2019", "'")
+        repaired = re.sub(r",\s*([}\]])", r"\1", repaired)
+        repaired = re.sub(r'([{,]\s*)([A-Za-z_][A-Za-z0-9_]*)(\s*:)', r'\1"\2"\3', repaired)
+        try:
+            return json.loads(repaired)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError(
+                "Story model returned malformed JSON after formatting repair "
+                f"(line {exc.lineno}, column {exc.colno})"
+            ) from exc
 
 def _validate_story(story, previous_names):
     for key in ("title", "synopsis", "setting"):
@@ -293,30 +338,79 @@ def generate_new_story(history):
                  "illustration": "Detailed visual description of the exact action"}
             ]
         },
-        "format": "Return only a valid JSON object. Include exactly 8 scenes."
+        "format": "Return one complete, strictly valid JSON object only. Use double quotes for every key and string. No markdown fences, comments, trailing commas, or text outside the JSON. Include exactly 8 scenes."
     }
-    response = requests.post(
-        STORY_API_URL,
-        headers={"Authorization": "Bearer " + API_TOKEN, "Content-Type": "application/json"},
-        json={
-            "messages": [
-                {"role": "system", "content": "You are an award-winning children's picture-book author and meticulous English editor. Return the requested JSON only."},
-                {"role": "user", "content": json.dumps(request_data, ensure_ascii=False)}
-            ],
-            "max_tokens": 2400, "temperature": 0.9, "top_p": 0.9,
-            "frequency_penalty": 0.45, "presence_penalty": 0.35
-        },
-        timeout=180
-    )
-    if response.status_code == 429:
-        raise RuntimeError("Cloudflare story model HTTP 429 rate limit. Stop and try later.")
-    if not response.ok:
-        raise RuntimeError("Cloudflare story model HTTP " + str(response.status_code) + ": " + response.text[:1500])
-    payload = response.json()
-    if not payload.get("success", True):
-        raise RuntimeError("Cloudflare story model failed: " + str(payload.get("errors")))
-    return _validate_story(_story_response_json(payload), previous_names)
 
+    headers = {
+        "Authorization": "Bearer " + API_TOKEN,
+        "Content-Type": "application/json"
+    }
+    last_error = None
+    for attempt in range(1, 4):
+        try:
+            response = requests.post(
+                STORY_API_URL,
+                headers=headers,
+                json={
+                    "messages": [
+                        {
+                            "role": "system",
+                            "content": (
+                                "You are an award-winning children's picture-book author and meticulous English editor. "
+                                "Return exactly one valid JSON object. Use strict JSON syntax: double-quoted keys and "
+                                "strings, no trailing commas, no markdown, and no commentary."
+                            )
+                        },
+                        {"role": "user", "content": json.dumps(request_data, ensure_ascii=False)}
+                    ],
+                    "max_tokens": 4096,
+                    "temperature": 0.65 if attempt == 1 else 0.45,
+                    "top_p": 0.85,
+                    "frequency_penalty": 0.35,
+                    "presence_penalty": 0.25
+                },
+                timeout=180
+            )
+            if response.status_code == 429:
+                raise RuntimeError("Cloudflare story model HTTP 429 rate limit. Stop and try later.")
+            if response.status_code >= 500:
+                last_error = RuntimeError(
+                    "Cloudflare story model temporary HTTP " + str(response.status_code)
+                )
+                if attempt < 3:
+                    import time
+                    time.sleep(attempt * 3)
+                    continue
+                raise last_error
+            if not response.ok:
+                raise RuntimeError(
+                    "Cloudflare story model HTTP " + str(response.status_code) +
+                    ": " + response.text[:1500]
+                )
+
+            payload = response.json()
+            if not payload.get("success", True):
+                raise RuntimeError("Cloudflare story model failed: " + str(payload.get("errors")))
+            story = _story_response_json(payload)
+            return _validate_story(story, previous_names)
+
+        except RuntimeError as exc:
+            if "HTTP 429" in str(exc):
+                raise
+            last_error = exc
+        except (requests.RequestException, ValueError) as exc:
+            last_error = exc
+
+        if attempt < 3:
+            print(
+                f"Story generation attempt {attempt}/3 failed: {last_error}. Retrying..."
+            )
+            import time
+            time.sleep(attempt * 3)
+
+    raise RuntimeError(
+        "Could not generate a valid story after 3 attempts: " + str(last_error)
+    )
 
 def load_or_create_daily_story():
     history_path = os.path.join(EXTRA, "story_history.json")
