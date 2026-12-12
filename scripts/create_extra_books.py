@@ -14,7 +14,7 @@ API_TOKEN = os.environ.get("CLOUDFLARE_API_TOKEN")
 MODEL = "@cf/black-forest-labs/flux-1-schnell"
 STORY_MODEL = "@cf/meta/llama-3.3-70b-instruct-fp8-fast"
 API_URL = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/run/{MODEL}"
-STORY_API_URL = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/run/{STORY_MODEL}"
+STORY_API_URL = f"https://api.cloudflare.com/client/v4/accounts/{ACCOUNT_ID}/ai/v1/chat/completions"
 OUT = "output"
 EXTRA = os.path.join(OUT, "extra_books")
 os.makedirs(EXTRA, exist_ok=True)
@@ -203,13 +203,44 @@ def record_validation_manifest(book_name, pages):
 
 
 def _story_response_json(payload):
-    """Extract and parse model JSON, tolerating common formatting mistakes."""
-    result = payload.get("result", {}) if isinstance(payload, dict) else {}
-    response = result.get("response")
-    if not response and result.get("choices"):
-        response = result["choices"][0].get("message", {}).get("content")
+    """Extract assistant text from Cloudflare's OpenAI-compatible response."""
+    if not isinstance(payload, dict):
+        raise RuntimeError("Cloudflare returned an unexpected response type")
+
+    # Chat Completions returns choices at the top level; retain older formats as fallbacks.
+    result = payload.get("result", {})
+    choices = payload.get("choices")
+    if not isinstance(choices, list) or not choices:
+        choices = result.get("choices") if isinstance(result, dict) else []
+
+    response = payload.get("response")
+    if not response and isinstance(result, dict):
+        response = result.get("response")
+    if not response and isinstance(choices, list) and choices:
+        first = choices[0] if isinstance(choices[0], dict) else {}
+        message = first.get("message", {})
+        if isinstance(message, dict):
+            response = message.get("content")
+
+    if isinstance(response, list):
+        response = "".join(
+            part.get("text", "")
+            for part in response
+            if isinstance(part, dict) and part.get("type") == "text"
+        )
+
     if not isinstance(response, str) or not response.strip():
-        raise RuntimeError("Story model returned no text")
+        keys = ", ".join(sorted(str(key) for key in payload.keys()))
+        finish_reason = None
+        if isinstance(choices, list) and choices and isinstance(choices[0], dict):
+            finish_reason = choices[0].get("finish_reason")
+        error_info = payload.get("errors") or payload.get("error")
+        details = "top-level keys: " + (keys or "none")
+        if finish_reason:
+            details += "; finish_reason: " + str(finish_reason)
+        if error_info:
+            details += "; API error: " + str(error_info)[:500]
+        raise RuntimeError("Cloudflare returned no story text (" + details + ")")
 
     cleaned = response.strip().replace("\u201c", '"').replace("\u201d", '"')
     fence = chr(96) * 3
@@ -352,6 +383,7 @@ def generate_new_story(history):
                 STORY_API_URL,
                 headers=headers,
                 json={
+                    "model": STORY_MODEL,
                     "messages": [
                         {
                             "role": "system",
